@@ -67,7 +67,8 @@ data class MonstroEmCampoYugioh(
     var emAtaque: Boolean = true,
     var oculto: Boolean = false,
     var jaAtacouNesteTurno: Boolean = false,
-    var mudouPosicaoNesteTurno: Boolean = false
+    var mudouPosicaoNesteTurno: Boolean = false,
+    var usouEfeitoNesteTurno: Boolean = false
 ) {
     fun falarStatus(visivelParaJogador: Boolean): String {
         if (oculto && !visivelParaJogador) {
@@ -146,7 +147,7 @@ object CatalogoYugiohLuna {
         // Monstros e Magias de Marik (Tormento das Trevas)
         CartaYugioh(40, "Dragão Revólver", TipoCartaYugioh.MONSTRO, 7, 2600, 2200, "REVOLVER_DRAGON", "Dispara canhões de fogo e causa 500 de dano direto imediato!"),
         CartaYugioh(41, "Máscara da Fraqueza", TipoCartaYugioh.ARMADILHA, 0, 0, 0, "ARM_PAREDE", "Reduz o ataque do inimigo pela metade com feitiço sombrio."),
-        CartaYugioh(42, "O Dragão Alado de Rá", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DEUS_EGIPCIO", "O Deus Egípcio dourado do Sol! Ataque e Defesa colossais de 4000 pontos!"),
+        CartaYugioh(42, "O Dragão Alado de Rá", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DRAGAO_RA", "O Deus Egípcio dourado do Sol! Ataque e Defesa colossais de 4000 pontos e restaura 1000 LP!"),
         CartaYugioh(43, "Pesadelo de Marik", TipoCartaYugioh.MAGIA, 0, 0, 0, "MAGIA_PESADELO_MARIK", "Invoca sombras do Reino das Trevas e causa 800 de dano direto!"),
 
         // Monstros e Magias de Kaiba (Dragões e Controle)
@@ -170,15 +171,19 @@ object CatalogoYugiohLuna {
         CartaYugioh(57, "Arranha-Céu (Skyscraper)", TipoCartaYugioh.MAGIA, 0, 0, 0, "MAGIA_SKYSCRAPER", "Arena de heróis que amplia o poder do seu monstro em 600 pontos de Ataque e Defesa!"),
 
         // Deuses Egípcios Adicionais
-        CartaYugioh(58, "Slifer, o Dragão Celeste", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DEUS_EGIPCIO", "O lendário Dragão Divino vermelho do Faraó Atem! Poder de combate colossal!"),
-        CartaYugioh(59, "Obelisco, o Atormentador", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DEUS_EGIPCIO", "O Deus Divino da força pura e punho esmagador! 4000 de Ataque!"),
+        CartaYugioh(58, "Slifer, o Dragão Celeste", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DEUS_SLIFER", "O lendário Dragão Divino vermelho do Faraó Atem! Poder proporcional às cartas na mão e enfraquece monstros inimigos!"),
+        CartaYugioh(59, "Obelisco, o Atormentador", TipoCartaYugioh.MONSTRO, 10, 4000, 4000, "DEUS_OBELISCO", "O Deus Divino da força pura e punho esmagador! 4000 de Ataque e destrói um monstro rival ao ser invocado!"),
 
         // As Cinco Partes Proibidas do Exodia
         CartaYugioh(60, "Exodia, o Proibido", TipoCartaYugioh.MONSTRO, 3, 1000, 1000, "EXODIA_CABECA", "A cabeça do guardião ancestral selado por correntes mágicas milenares."),
         CartaYugioh(61, "Braço Direito de O Proibido", TipoCartaYugioh.MONSTRO, 1, 200, 300, "EXODIA_PARTE", "O braço direito selado do Proibido."),
         CartaYugioh(62, "Braço Esquerdo de O Proibido", TipoCartaYugioh.MONSTRO, 1, 200, 300, "EXODIA_PARTE", "O braço esquerdo selado do Proibido."),
         CartaYugioh(63, "Perna Direita de O Proibido", TipoCartaYugioh.MONSTRO, 1, 200, 300, "EXODIA_PARTE", "A perna direita selada do Proibido."),
-        CartaYugioh(64, "Perna Esquerda de O Proibido", TipoCartaYugioh.MONSTRO, 1, 200, 300, "EXODIA_PARTE", "A perna esquerda selada do Proibido.")
+        CartaYugioh(64, "Perna Esquerda de O Proibido", TipoCartaYugioh.MONSTRO, 1, 200, 300, "EXODIA_PARTE", "A perna esquerda selada do Proibido."),
+
+        // Cartas Lendárias de Invocação-Fusão
+        CartaYugioh(65, "Polimerização (Polymerization)", TipoCartaYugioh.MAGIA, 0, 0, 0, "MAGIA_POLIMERIZACAO", "Funde 2 monstros da sua mão ou arena para invocar um Monstro de Fusão supremo sem gastar sua Invocação Normal!"),
+        CartaYugioh(66, "Dragão Caveira Negro (Fusão)", TipoCartaYugioh.MONSTRO, 9, 3200, 2500, "MONSTRO_FUSAO", "A fusão colossal do Rei Caveira com o Dragão Negro de Olhos Vermelhos! Poder devastador de 3200 de Ataque!")
     )
 
     val decksPredefinidos: List<DeckPredefinidoYugioh> = listOf(
@@ -186,29 +191,29 @@ object CatalogoYugiohLuna {
             id = 1,
             nomeDeck = "Deck 1: Yugi Muto (Magia das Trevas)",
             personagem = "Yugi Muto",
-            descricao = "Deck equilibrado focado no Mago Negro, Feiticeira Negra e magias de controle como Buraco Negro e Espadas da Luz Reveladora.",
-            idsCartasPadrao = listOf(1, 2, 4, 5, 6, 7, 11, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 6, 7, 5)
+            descricao = "Deck equilibrado focado no Mago Negro, Feiticeira Negra, Polimerização e magias de controle como Buraco Negro e Espadas da Luz Reveladora.",
+            idsCartasPadrao = listOf(1, 2, 4, 5, 6, 7, 11, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 65, 4, 8)
         ),
         DeckPredefinidoYugioh(
             id = 2,
             nomeDeck = "Deck 2: Seto Kaiba (Poder dos Dragões)",
             personagem = "Seto Kaiba",
-            descricao = "Deck ofensivo devastador com o temido Dragão Branco de Olhos Azuis (3000 ATK), Senhor dos Dragões e Vorse Raider.",
-            idsCartasPadrao = listOf(13, 13, 14, 15, 15, 16, 16, 21, 22, 23, 24, 28, 29, 30, 31, 15, 16, 13, 14, 25)
+            descricao = "Deck ofensivo devastador com o temido Dragão Branco de Olhos Azuis (3000 ATK), Polimerização para o Dragão Branco Supremo (4500 ATK), Senhor dos Dragões e Vorse Raider.",
+            idsCartasPadrao = listOf(13, 13, 14, 15, 15, 16, 16, 21, 22, 23, 24, 28, 29, 30, 31, 15, 16, 13, 65, 44)
         ),
         DeckPredefinidoYugioh(
             id = 3,
             nomeDeck = "Deck 3: Joey Wheeler (Guerreiros e Sorte)",
             personagem = "Joey Wheeler",
-            descricao = "Deck veloz e imprevisível com Dragão Negro de Olhos Vermelhos, Jinzo, Espadachim das Chamas e o Mago do Tempo.",
-            idsCartasPadrao = listOf(8, 9, 10, 11, 12, 19, 11, 21, 23, 24, 26, 27, 28, 29, 30, 31, 9, 11, 12, 25)
+            descricao = "Deck veloz e imprevisível com Dragão Negro de Olhos Vermelhos, Jinzo (imune a armadilhas), Mago do Tempo (roleta do tempo), Polimerização e Espadachim das Chamas.",
+            idsCartasPadrao = listOf(8, 9, 10, 11, 12, 19, 11, 21, 23, 24, 26, 27, 28, 29, 30, 31, 65, 4, 12, 66)
         ),
         DeckPredefinidoYugioh(
             id = 4,
             nomeDeck = "Deck 4: Luna (Magia Acessível & Duelo)",
             personagem = "Luna (8 anos)",
-            descricao = "Deck carinhoso e cheio de surpresas preparado especialmente pela pequena Luna, combinando suas cartas favoritas e táticas de duelo.",
-            idsCartasPadrao = listOf(2, 5, 6, 7, 10, 17, 21, 23, 24, 25, 27, 28, 29, 30, 31, 5, 6, 2, 24, 27)
+            descricao = "Deck carinhoso e cheio de surpresas preparado especialmente pela pequena Luna, combinando suas cartas favoritas, fusões e táticas de duelo.",
+            idsCartasPadrao = listOf(2, 5, 6, 7, 10, 17, 21, 23, 24, 25, 27, 28, 29, 30, 31, 65, 13, 13, 44, 27)
         ),
         DeckPredefinidoYugioh(
             id = 5,
@@ -347,6 +352,13 @@ data class DadosTorneioYugioh(
     }
 }
 
+data class ResultadoAtaqueYugioh(
+    val sucesso: Boolean,
+    val mensagem: String,
+    val somPositivo: Boolean = false,
+    val somNegativo: Boolean = false
+)
+
 class PartidaYugiohLuna(
     val nomeJogador: String,
     val nomeOponente: String,
@@ -378,19 +390,12 @@ class PartidaYugiohLuna(
     val monstrosJogador: SnapshotStateList<MonstroEmCampoYugioh> = mutableStateListOf()
     val monstrosOponente: SnapshotStateList<MonstroEmCampoYugioh> = mutableStateListOf()
 
-    var monstroJogador: MonstroEmCampoYugioh?
+    // Somente leitura para evitar sobrescrever e apagar múltiplos monstros do campo por engano
+    val monstroJogador: MonstroEmCampoYugioh?
         get() = monstrosJogador.firstOrNull()
-        set(value) {
-            monstrosJogador.clear()
-            if (value != null) monstrosJogador.add(value)
-        }
 
-    var monstroOponente: MonstroEmCampoYugioh?
+    val monstroOponente: MonstroEmCampoYugioh?
         get() = monstrosOponente.firstOrNull()
-        set(value) {
-            monstrosOponente.clear()
-            if (value != null) monstrosOponente.add(value)
-        }
 
     var armadilhaJogador: CartaYugioh? by mutableStateOf(null)
     var armadilhaOponente: CartaYugioh? by mutableStateOf(null)
@@ -484,9 +489,625 @@ class PartidaYugiohLuna(
         val espadasOpTxt = if (turnosEspadasLuzOponente > 0) " Espadas da Luz Reveladora de $nomeOponente impedindo você de atacar por $turnosEspadasLuzOponente turno(s)." else ""
         val exodiaContador = contarPecasExodiaNaMao(paraJogador = true)
         val exodiaTxt = if (exodiaContador > 0) " Peças do Exodia na sua mão: $exodiaContador de 5." else ""
+        val jinzoTxt = if (temJinzoEmCampo()) " Efeito contínuo de Jinzo ativo: todas as armadilhas estão bloqueadas." else ""
         return "Turno $turnoNumero. Pontos de Vida: $nomeJogador $lpJogador contra $lpOponente de $nomeOponente. " +
             "Campo de $nomeOponente (${monstrosOponente.size}/3 monstros): $mOp, $armOp. " +
-            "Seu campo (${monstrosJogador.size}/3 monstros): $mJog, $armJog.$espadasTxt$espadasOpTxt$exodiaTxt " +
+            "Seu campo (${monstrosJogador.size}/3 monstros): $mJog, $armJog.$espadasTxt$espadasOpTxt$exodiaTxt$jinzoTxt " +
             "Você tem ${maoJogador.size} carta(s) na mão e ${deckJogador.size} no Deck."
     }
+
+    /**
+     * Regra oficial de Yu-Gi-Oh:
+     * Enquanto Jinzo estiver face para cima (não oculto) no campo de qualquer jogador,
+     * Cards de Armadilha e seus efeitos não podem ser ativados e são anulados.
+     */
+    fun temJinzoEmCampo(): Boolean {
+        return monstrosJogador.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" } ||
+               monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" }
+    }
+
+    /**
+     * Remove apenas o monstro especificado do campo e o envia ao respectivo cemitério,
+     * preservando os demais monstros presentes na arena.
+     */
+    fun destruirMonstro(monstro: MonstroEmCampoYugioh, doJogador: Boolean): Boolean {
+        val campo = if (doJogador) monstrosJogador else monstrosOponente
+        val cemiterio = if (doJogador) cemiterioJogador else cemiterioOponente
+        val removido = campo.remove(monstro)
+        if (removido) {
+            cemiterio.add(monstro.cartaBase)
+        }
+        return removido
+    }
+
+    /**
+     * Retorna o próximo monstro do jogador elegível para atacar neste turno.
+     */
+    fun obterProximoMonstroAtacanteJogador(): MonstroEmCampoYugioh? {
+        return monstrosJogador.firstOrNull { it.emAtaque && !it.jaAtacouNesteTurno }
+    }
+
+    /**
+     * Retorna o próximo monstro do jogador elegível para mudar de posição neste turno.
+     */
+    fun obterProximoMonstroMudarPosicaoJogador(): MonstroEmCampoYugioh? {
+        return monstrosJogador.firstOrNull { !it.mudouPosicaoNesteTurno && !it.jaAtacouNesteTurno }
+    }
+
+    /**
+     * Aplica o efeito de invocação de um monstro de forma padronizada e testável.
+     */
+    fun aplicarEfeitoInvocacao(novoMonstro: MonstroEmCampoYugioh, doJogador: Boolean): String {
+        val maoPropria = if (doJogador) maoJogador else maoOponente
+        val monstrosInimigos = if (doJogador) monstrosOponente else monstrosJogador
+        val cemiterioInimigo = if (doJogador) cemiterioOponente else cemiterioJogador
+        val nomeInimigo = if (doJogador) nomeOponente else nomeJogador
+
+        fun ganharLp(valor: Int) {
+            if (doJogador) lpJogador += valor else lpOponente += valor
+        }
+
+        fun causarDanoInimigo(valor: Int) {
+            if (doJogador) {
+                lpOponente = (lpOponente - valor).coerceAtLeast(0)
+            } else {
+                lpJogador = (lpJogador - valor).coerceAtLeast(0)
+            }
+        }
+
+        val lpProprioAtual = { if (doJogador) lpJogador else lpOponente }
+
+        return when (novoMonstro.cartaBase.codigoEfeito) {
+            "DEUS_SLIFER" -> {
+                val poderMao = maxOf(1000, maoPropria.size * 1000)
+                novoMonstro.atkAtual = poderMao
+                novoMonstro.defAtual = poderMao
+                monstrosInimigos.forEach { it.atkAtual = (it.atkAtual - 1000).coerceAtLeast(0) }
+                " O Poder Divino de Slifer, o Dragão Celeste! Canalizou as ${maoPropria.size} cartas na mão para atingir $poderMao de Ataque e enfraqueceu os monstros de $nomeInimigo!"
+            }
+            "DEUS_OBELISCO" -> {
+                novoMonstro.atkAtual = 4000
+                novoMonstro.defAtual = 4000
+                var destruidoTxt = ""
+                val alvo = monstrosInimigos.firstOrNull()
+                if (alvo != null) {
+                    monstrosInimigos.remove(alvo)
+                    cemiterioInimigo.add(alvo.cartaBase)
+                    destruidoTxt = " O Punho da Destruição Divina aniquilou ${alvo.cartaBase.nome} de $nomeInimigo!"
+                }
+                " Obelisco, o Atormentador desce dos céus com 4000 ATK e 4000 DEF colossais!$destruidoTxt"
+            }
+            "DRAGAO_RA" -> {
+                ganharLp(1000)
+                " O Poder Divino do Dragão Alado de Rá! Restaurou 1000 Pontos de Vida (Total: ${lpProprioAtual()} LP) com 4000 de Ataque!"
+            }
+            "FEITICEIRA", "MAGA_NEGRA" -> {
+                val magosNoCemiterio = (cemiterioJogador + cemiterioOponente).count { it.id == 1 }
+                if (magosNoCemiterio > 0) {
+                    val bonus = magosNoCemiterio * 300
+                    novoMonstro.atkAtual += bonus
+                    " Efeito da Feiticeira Negra ativado: ganhou $bonus de Ataque pelo Mago Negro no cemitério (Total: ${novoMonstro.atkAtual} ATK)!"
+                } else {
+                    ""
+                }
+            }
+            "KURIBOH" -> {
+                ganharLp(500)
+                " Efeito do Kuriboh: recuperou 500 Pontos de Vida (Total: ${lpProprioAtual()} LP)!"
+            }
+            "LAVA_GOLEM" -> {
+                causarDanoInimigo(500)
+                " Efeito Vulcânico do Lava Golem: chamas causaram 500 de dano direto a $nomeInimigo!"
+            }
+            "NECROFEAR" -> {
+                val alvo = monstrosInimigos.maxByOrNull { it.atkAtual }
+                if (alvo != null) {
+                    alvo.atkAtual = (alvo.atkAtual - 600).coerceAtLeast(0)
+                    " Maldição de Necrofear: reduziu o ataque de ${alvo.cartaBase.nome} em 600 pontos!"
+                } else {
+                    ""
+                }
+            }
+            "DIABOUND" -> {
+                novoMonstro.atkAtual += 500
+                " Efeito de Diabound: roubou força e ganhou 500 de Ataque (Total: ${novoMonstro.atkAtual} ATK)!"
+            }
+            "REVOLVER_DRAGON" -> {
+                causarDanoInimigo(500)
+                " Canhões do Dragão Revólver dispararam causando 500 de dano direto a $nomeInimigo!"
+            }
+            "HEROI_NEOS" -> {
+                novoMonstro.atkAtual += 400
+                " Efeito do Herói Elemental Neos: energia de Neo Space concedeu +400 ATK (Total: ${novoMonstro.atkAtual} ATK)!"
+            }
+            else -> ""
+        }
+    }
+
+    /**
+     * Buraco Negro: destrói TODOS os monstros em campo de ambos os jogadores e envia todos ao cemitério.
+     */
+    fun aplicarBuracoNegro(): Boolean {
+        if (monstrosJogador.isEmpty() && monstrosOponente.isEmpty()) return false
+        monstrosJogador.forEach { cemiterioJogador.add(it.cartaBase) }
+        monstrosOponente.forEach { cemiterioOponente.add(it.cartaBase) }
+        monstrosJogador.clear()
+        monstrosOponente.clear()
+        return true
+    }
+
+    /**
+     * Raigeki: destrói o monstro mais forte do adversário, preservando eventuais outros monstros no campo.
+     */
+    fun aplicarRaigeki(contraOponente: Boolean): MonstroEmCampoYugioh? {
+        val campoAlvo = if (contraOponente) monstrosOponente else monstrosJogador
+        val alvo = campoAlvo.maxByOrNull { if (it.emAtaque) it.atkAtual else it.defAtual } ?: return null
+        destruirMonstro(alvo, doJogador = !contraOponente)
+        return alvo
+    }
+
+    /**
+     * Renascimento do Monstro: revive o monstro mais forte de qualquer cemitério sem apagar
+     * monstros já presentes no campo (substitui o mais antigo apenas se o limite de 3 for atingido).
+     */
+    fun aplicarRenascimentoDoMonstro(paraJogador: Boolean): MonstroEmCampoYugioh? {
+        val todosCemiterio = (cemiterioJogador + cemiterioOponente).filter { it.tipo == TipoCartaYugioh.MONSTRO }
+        if (todosCemiterio.isEmpty()) return null
+        val melhor = todosCemiterio.maxBy { it.atk }
+        if (!cemiterioJogador.remove(melhor)) {
+            cemiterioOponente.remove(melhor)
+        }
+        val campo = if (paraJogador) monstrosJogador else monstrosOponente
+        val cemiterioProprio = if (paraJogador) cemiterioJogador else cemiterioOponente
+        if (campo.size >= 3) {
+            val antigo = campo.removeAt(0)
+            cemiterioProprio.add(antigo.cartaBase)
+        }
+        val revivido = MonstroEmCampoYugioh(
+            cartaBase = melhor,
+            atkAtual = melhor.atk,
+            defAtual = melhor.def,
+            emAtaque = true,
+            oculto = false,
+            mudouPosicaoNesteTurno = true
+        )
+        campo.add(revivido)
+        return revivido
+    }
+
+    /**
+     * Espadas da Luz Reveladora: impede ataques inimigos por 2 turnos e revela TODOS os monstros ocultos.
+     */
+    fun aplicarEspadasDaLuz(doJogador: Boolean): List<String> {
+        if (doJogador) {
+            turnosEspadasLuzJogador = 2
+        } else {
+            turnosEspadasLuzOponente = 2
+        }
+        val monstrosAlvo = if (doJogador) monstrosOponente else monstrosJogador
+        val revelados = mutableListOf<String>()
+        monstrosAlvo.forEach {
+            if (it.oculto) {
+                it.oculto = false
+                revelados.add(it.cartaBase.nome)
+            }
+        }
+        return revelados
+    }
+
+    /**
+     * Resolve o ataque de um monstro específico do jogador respeitando todas as regras:
+     * Jinzo face para cima, armadilhas condicionais (não consome se condição falhar),
+     * preservação dos demais monstros do campo e cálculo correto contra ATK e DEF.
+     */
+    fun resolverAtaqueJogador(mJog: MonstroEmCampoYugioh): ResultadoAtaqueYugioh {
+        if (!monstrosJogador.contains(mJog)) {
+            return ResultadoAtaqueYugioh(false, "Monstro atacante não está mais no campo.")
+        }
+        if (!mJog.emAtaque) {
+            return ResultadoAtaqueYugioh(false, "${mJog.cartaBase.nome} está em Posição de Defesa. Mude para Ataque antes de atacar.")
+        }
+        if (turnosEspadasLuzOponente > 0) {
+            return ResultadoAtaqueYugioh(false, "Ataque bloqueado! As Espadas da Luz Reveladora de $nomeOponente estão ativas por mais $turnosEspadasLuzOponente turno(s).")
+        }
+        if (turnoNumero == 1) {
+            return ResultadoAtaqueYugioh(false, "Regra oficial de Yu-Gi-Oh: Não é permitido atacar no primeiro turno do duelo! Encerre seu turno para passar a vez.")
+        }
+        if (mJog.jaAtacouNesteTurno) {
+            return ResultadoAtaqueYugioh(false, "${mJog.cartaBase.nome} já atacou neste turno.")
+        }
+
+        mJog.jaAtacouNesteTurno = true
+        val prefixos = mutableListOf<String>()
+
+        val temJinzo = temJinzoEmCampo()
+        if (temJinzo && armadilhaOponente != null) {
+            prefixos.add("O efeito contínuo de Jinzo está ativo na arena e anulou a armadilha de $nomeOponente!")
+        } else if (!temJinzo) {
+            val armOp = armadilhaOponente
+            if (armOp != null) {
+                when (armOp.codigoEfeito) {
+                    "ARM_FORCA_ESPELHO" -> {
+                        armadilhaOponente = null
+                        cemiterioOponente.add(armOp)
+                        val atacantes = monstrosJogador.filter { it.emAtaque }.toList()
+                        atacantes.forEach { destruirMonstro(it, doJogador = true) }
+                        val nomesDestruidos = atacantes.joinToString(", ") { it.cartaBase.nome }
+                        return ResultadoAtaqueYugioh(
+                            sucesso = true,
+                            mensagem = "$nomeOponente ativou a Armadilha Força Espelho! O ataque foi refletido e destruiu seus monstros em Ataque: $nomesDestruidos!",
+                            somNegativo = true
+                        )
+                    }
+                    "ARM_CILINDRO" -> {
+                        armadilhaOponente = null
+                        cemiterioOponente.add(armOp)
+                        val dano = mJog.atkAtual
+                        lpJogador = (lpJogador - dano).coerceAtLeast(0)
+                        return ResultadoAtaqueYugioh(
+                            sucesso = true,
+                            mensagem = "$nomeOponente ativou Cilindro Mágico! Seu ataque foi desviado e você sofreu $dano de dano direto! Seus LP: $lpJogador.",
+                            somNegativo = true
+                        )
+                    }
+                    "ARM_BURACO" -> {
+                        if (mJog.atkAtual >= 1000) {
+                            armadilhaOponente = null
+                            cemiterioOponente.add(armOp)
+                            destruirMonstro(mJog, doJogador = true)
+                            return ResultadoAtaqueYugioh(
+                                sucesso = true,
+                                mensagem = "$nomeOponente ativou Buraco Armadilha! ${mJog.cartaBase.nome} caiu na armadilha e foi destruído!",
+                                somNegativo = true
+                            )
+                        }
+                    }
+                    "ARM_VIRUS_KAIBA" -> {
+                        if (mJog.atkAtual >= 1500) {
+                            armadilhaOponente = null
+                            cemiterioOponente.add(armOp)
+                            destruirMonstro(mJog, doJogador = true)
+                            lpJogador = (lpJogador - 500).coerceAtLeast(0)
+                            return ResultadoAtaqueYugioh(
+                                sucesso = true,
+                                mensagem = "$nomeOponente ativou o Vírus Esmagador de Cartas! Seu ${mJog.cartaBase.nome} foi destruído e você sofreu 500 de dano! Seus LP: $lpJogador.",
+                                somNegativo = true
+                            )
+                        }
+                    }
+                    "ARM_DESTINO_BAKURA" -> {
+                        armadilhaOponente = null
+                        cemiterioOponente.add(armOp)
+                        lpJogador = (lpJogador - 500).coerceAtLeast(0)
+                        return ResultadoAtaqueYugioh(
+                            sucesso = true,
+                            mensagem = "$nomeOponente ativou o Tabuleiro do Destino de Bakura! O ataque foi bloqueado e 500 LP seus foram drenados! Seus LP: $lpJogador.",
+                            somNegativo = true
+                        )
+                    }
+                    "ARM_PAREDE" -> {
+                        armadilhaOponente = null
+                        cemiterioOponente.add(armOp)
+                        mJog.atkAtual /= 2
+                        prefixos.add("$nomeOponente ativou ${armOp.nome} e reduziu o ataque de ${mJog.cartaBase.nome} pela metade (${mJog.atkAtual} ATK)!")
+                    }
+                }
+            }
+        }
+
+        val mOp = monstrosOponente.firstOrNull()
+        val prefixoTxt = if (prefixos.isNotEmpty()) prefixos.joinToString(" ") + " " else ""
+
+        if (mOp == null) {
+            val dano = mJog.atkAtual
+            lpOponente = (lpOponente - dano).coerceAtLeast(0)
+            return ResultadoAtaqueYugioh(
+                sucesso = true,
+                mensagem = "${prefixoTxt}Ataque Direto! ${mJog.cartaBase.nome} atacou $nomeOponente diretamente causando $dano de dano! Pontos de Vida de $nomeOponente: $lpOponente.",
+                somPositivo = true
+            )
+        }
+
+        mOp.oculto = false
+        return if (mOp.emAtaque) {
+            when {
+                mJog.atkAtual > mOp.atkAtual -> {
+                    val dif = mJog.atkAtual - mOp.atkAtual
+                    lpOponente = (lpOponente - dif).coerceAtLeast(0)
+                    destruirMonstro(mOp, doJogador = false)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mJog.cartaBase.nome} (${mJog.atkAtual} ATK) destruiu ${mOp.cartaBase.nome} (${mOp.atkAtual} ATK) e causou $dif de dano a $nomeOponente! LP de $nomeOponente: $lpOponente.",
+                        somPositivo = true
+                    )
+                }
+                mJog.atkAtual < mOp.atkAtual -> {
+                    val dif = mOp.atkAtual - mJog.atkAtual
+                    lpJogador = (lpJogador - dif).coerceAtLeast(0)
+                    destruirMonstro(mJog, doJogador = true)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mJog.cartaBase.nome} (${mJog.atkAtual} ATK) foi superado por ${mOp.cartaBase.nome} (${mOp.atkAtual} ATK)! Você perdeu seu monstro e sofreu $dif de dano! Seus LP: $lpJogador.",
+                        somNegativo = true
+                    )
+                }
+                else -> {
+                    destruirMonstro(mJog, doJogador = true)
+                    destruirMonstro(mOp, doJogador = false)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "${prefixoTxt}Choque de forças iguais (${mJog.atkAtual} ATK)! Ambos os monstros se destruíram!"
+                    )
+                }
+            }
+        } else {
+            when {
+                mJog.atkAtual > mOp.defAtual -> {
+                    destruirMonstro(mOp, doJogador = false)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mJog.cartaBase.nome} (${mJog.atkAtual} ATK) despedaçou a defesa de ${mOp.cartaBase.nome} (${mOp.defAtual} DEF)!",
+                        somPositivo = true
+                    )
+                }
+                mJog.atkAtual < mOp.defAtual -> {
+                    val dif = mOp.defAtual - mJog.atkAtual
+                    lpJogador = (lpJogador - dif).coerceAtLeast(0)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "${prefixoTxt}A defesa de ${mOp.cartaBase.nome} (${mOp.defAtual} DEF) era maior que o ataque de ${mJog.cartaBase.nome} (${mJog.atkAtual} ATK)! Você sofreu $dif de recuo! Seus LP: $lpJogador.",
+                        somNegativo = true
+                    )
+                }
+                else -> {
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "${prefixoTxt}Ataque igual à defesa (${mOp.defAtual} pontos)! Nenhum monstro foi destruído."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Resolve o ataque de um monstro do oponente (IA ou Bluetooth) com todas as regras consistentes.
+     */
+    fun resolverAtaqueOponente(mIa: MonstroEmCampoYugioh): ResultadoAtaqueYugioh {
+        if (!monstrosOponente.contains(mIa) || !mIa.emAtaque) {
+            return ResultadoAtaqueYugioh(false, "")
+        }
+
+        val prefixos = mutableListOf<String>()
+        val temJinzo = temJinzoEmCampo()
+        val armJog = if (temJinzo) null else armadilhaJogador
+
+        if (temJinzo && armadilhaJogador != null) {
+            prefixos.add("O efeito contínuo de Jinzo bloqueou a ativação da sua armadilha!")
+        } else if (armJog != null) {
+            when (armJog.codigoEfeito) {
+                "ARM_FORCA_ESPELHO" -> {
+                    armadilhaJogador = null
+                    cemiterioJogador.add(armJog)
+                    val atacantes = monstrosOponente.filter { it.emAtaque }.toList()
+                    atacantes.forEach { destruirMonstro(it, doJogador = false) }
+                    return ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "${mIa.cartaBase.nome} atacou, mas sua Força Espelho refletiu o ataque e destruiu os monstros em Ataque de $nomeOponente!",
+                        somPositivo = true
+                    )
+                }
+                "ARM_CILINDRO" -> {
+                    armadilhaJogador = null
+                    cemiterioJogador.add(armJog)
+                    val dano = mIa.atkAtual
+                    lpOponente = (lpOponente - dano).coerceAtLeast(0)
+                    return ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "${mIa.cartaBase.nome} atacou, mas seu Cilindro Mágico devolveu $dano de dano direto a $nomeOponente!",
+                        somPositivo = true
+                    )
+                }
+                "ARM_BURACO" -> {
+                    if (mIa.atkAtual >= 1000) {
+                        armadilhaJogador = null
+                        cemiterioJogador.add(armJog)
+                        destruirMonstro(mIa, doJogador = false)
+                        return ResultadoAtaqueYugioh(
+                            sucesso = true,
+                            mensagem = "Seu Buraco Armadilha ativou e destruiu ${mIa.cartaBase.nome} de $nomeOponente!",
+                            somPositivo = true
+                        )
+                    }
+                }
+                "ARM_VIRUS_KAIBA" -> {
+                    if (mIa.atkAtual >= 1500) {
+                        armadilhaJogador = null
+                        cemiterioJogador.add(armJog)
+                        destruirMonstro(mIa, doJogador = false)
+                        lpOponente = (lpOponente - 500).coerceAtLeast(0)
+                        return ResultadoAtaqueYugioh(
+                            sucesso = true,
+                            mensagem = "Seu Vírus Esmagador de Cartas ativou! ${mIa.cartaBase.nome} de $nomeOponente foi destruído causando 500 de dano!",
+                            somPositivo = true
+                        )
+                    }
+                }
+                "ARM_DESTINO_BAKURA" -> {
+                    armadilhaJogador = null
+                    cemiterioJogador.add(armJog)
+                    lpOponente = (lpOponente - 500).coerceAtLeast(0)
+                    lpJogador += 500
+                    destruirMonstro(mIa, doJogador = false)
+                    return ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "Seu Tabuleiro do Destino ativou! O ataque foi selado, ${mIa.cartaBase.nome} foi destruído e 500 LP de $nomeOponente foram drenados para você!",
+                        somPositivo = true
+                    )
+                }
+                "ARM_PAREDE" -> {
+                    armadilhaJogador = null
+                    cemiterioJogador.add(armJog)
+                    mIa.atkAtual /= 2
+                    prefixos.add("Sua ${armJog.nome} cortou o Ataque de ${mIa.cartaBase.nome} pela metade (${mIa.atkAtual} ATK)!")
+                }
+            }
+        }
+
+        val prefixoTxt = if (prefixos.isNotEmpty()) prefixos.joinToString(" ") + " " else ""
+        val mJog = monstrosJogador.firstOrNull()
+
+        if (mJog == null) {
+            val dano = mIa.atkAtual
+            lpJogador = (lpJogador - dano).coerceAtLeast(0)
+            return ResultadoAtaqueYugioh(
+                sucesso = true,
+                mensagem = "$prefixoTxt${mIa.cartaBase.nome} atacou você diretamente causando $dano de dano! Seus LP: $lpJogador.",
+                somNegativo = true
+            )
+        }
+
+        mJog.oculto = false
+        return if (mJog.emAtaque) {
+            when {
+                mIa.atkAtual > mJog.atkAtual -> {
+                    val dif = mIa.atkAtual - mJog.atkAtual
+                    lpJogador = (lpJogador - dif).coerceAtLeast(0)
+                    destruirMonstro(mJog, doJogador = true)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} (${mIa.atkAtual} ATK) destruiu seu ${mJog.cartaBase.nome} e causou $dif de dano! Seus LP: $lpJogador.",
+                        somNegativo = true
+                    )
+                }
+                mIa.atkAtual < mJog.atkAtual -> {
+                    val dif = mJog.atkAtual - mIa.atkAtual
+                    lpOponente = (lpOponente - dif).coerceAtLeast(0)
+                    destruirMonstro(mIa, doJogador = false)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} (${mIa.atkAtual} ATK) bateu de frente com seu ${mJog.cartaBase.nome} (${mJog.atkAtual} ATK) e foi destruído! $nomeOponente sofreu $dif de dano!",
+                        somPositivo = true
+                    )
+                }
+                else -> {
+                    destruirMonstro(mJog, doJogador = true)
+                    destruirMonstro(mIa, doJogador = false)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} empatou em força com seu ${mJog.cartaBase.nome} e ambos foram destruídos!"
+                    )
+                }
+            }
+        } else {
+            when {
+                mIa.atkAtual > mJog.defAtual -> {
+                    destruirMonstro(mJog, doJogador = true)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} destruiu seu ${mJog.cartaBase.nome} que estava em Defesa!",
+                        somNegativo = true
+                    )
+                }
+                mIa.atkAtual < mJog.defAtual -> {
+                    val dif = mJog.defAtual - mIa.atkAtual
+                    lpOponente = (lpOponente - dif).coerceAtLeast(0)
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} (${mIa.atkAtual} ATK) não venceu a defesa de seu ${mJog.cartaBase.nome} (${mJog.defAtual} DEF)! $nomeOponente sofreu $dif de recuo!",
+                        somPositivo = true
+                    )
+                }
+                else -> {
+                    ResultadoAtaqueYugioh(
+                        sucesso = true,
+                        mensagem = "$prefixoTxt${mIa.cartaBase.nome} empatou com a defesa de seu ${mJog.cartaBase.nome}. Nenhum monstro foi destruído."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Retorna a lista de fusões que o jogador pode invocar no momento com base
+     * na presença da carta mágica Polimerização na mão e dos monstros materiais
+     * disponíveis na mão e no campo.
+     */
+    fun obterFusoesPossiveisJogador(): List<ReceitaFusaoYugioh> {
+        val temPolimerizacao = maoJogador.any { it.codigoEfeito == "MAGIA_POLIMERIZACAO" }
+        if (!temPolimerizacao) return emptyList()
+
+        val idsDisponiveis = (maoJogador.map { it.id } + monstrosJogador.map { it.cartaBase.id }).toMutableList()
+        val resultado = mutableListOf<ReceitaFusaoYugioh>()
+
+        for (rec in CatalogoFusoesYugioh.receitas) {
+            val copia = idsDisponiveis.toMutableList()
+            var compativel = true
+            if (rec.idMonstroFusao == 50) {
+                // Rei Ojama: quaisquer 2 ojamas (47, 48, 49)
+                val ojamas = copia.filter { it in listOf(47, 48, 49) }
+                if (ojamas.size < 2) compativel = false
+            } else if (rec.idMonstroFusao == 9) {
+                // Espadachim das Chamas: Mago do Tempo (10) + outro monstro
+                val temMago = copia.remove(10)
+                val temOutro = copia.any { id ->
+                    val c = CatalogoYugiohLuna.buscarCartaPorId(id)
+                    c.tipo == TipoCartaYugioh.MONSTRO && c.id != 10
+                }
+                if (!temMago || !temOutro) compativel = false
+            } else {
+                for (idMat in rec.idsMateriaisExigidos) {
+                    if (!copia.remove(idMat)) {
+                        compativel = false
+                        break
+                    }
+                }
+            }
+            if (compativel) {
+                resultado.add(rec)
+            }
+        }
+        return resultado
+    }
+}
+
+data class ReceitaFusaoYugioh(
+    val idMonstroFusao: Int,
+    val nomeFusao: String,
+    val idsMateriaisExigidos: List<Int>,
+    val descricaoReceita: String
+)
+
+object CatalogoFusoesYugioh {
+    val receitas: List<ReceitaFusaoYugioh> = listOf(
+        ReceitaFusaoYugioh(
+            idMonstroFusao = 44,
+            nomeFusao = "Dragão Branco Supremo (Fusão)",
+            idsMateriaisExigidos = listOf(13, 13),
+            descricaoReceita = "Exige 2 Dragões Brancos de Olhos Azuis (na mão ou no campo). Ataque: 4500!"
+        ),
+        ReceitaFusaoYugioh(
+            idMonstroFusao = 66,
+            nomeFusao = "Dragão Caveira Negro (Fusão)",
+            idsMateriaisExigidos = listOf(4, 8),
+            descricaoReceita = "Exige Rei Caveira e Dragão Negro de Olhos Vermelhos (na mão ou campo). Ataque: 3200!"
+        ),
+        ReceitaFusaoYugioh(
+            idMonstroFusao = 52,
+            nomeFusao = "Dragão Cibernético Final (Cyber End Dragon)",
+            idsMateriaisExigidos = listOf(51, 51),
+            descricaoReceita = "Exige 2 Dragões Cibernéticos (na mão ou campo). Ataque: 4000!"
+        ),
+        ReceitaFusaoYugioh(
+            idMonstroFusao = 50,
+            nomeFusao = "Rei Ojama (Fusão)",
+            idsMateriaisExigidos = listOf(47, 48),
+            descricaoReceita = "Exige 2 monstros Ojama (Amarelo, Preto ou Verde). Defesa: 3000!"
+        ),
+        ReceitaFusaoYugioh(
+            idMonstroFusao = 9,
+            nomeFusao = "Espadachim das Chamas (Fusão)",
+            idsMateriaisExigidos = listOf(10),
+            descricaoReceita = "Fusão Mágica: Mago do Tempo + 1 monstro na mão/campo. Ataque: 1800!"
+        )
+    )
 }

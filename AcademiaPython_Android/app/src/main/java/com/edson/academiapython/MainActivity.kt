@@ -33,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -164,8 +166,24 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
+                val tituloPainelAtual = when (telaAtual) {
+                    TelaAcademia.MENU_PRINCIPAL -> "Academia Python da Luna - Menu Principal"
+                    TelaAcademia.LISTA_MODULOS -> "Lista dos 8 Módulos de Python"
+                    TelaAcademia.HUB_MODULO -> "Menu do Módulo ${moduloAtual().titulo}"
+                    TelaAcademia.AULA_TEORIA -> "Aula Teórica - ${moduloAtual().titulo}"
+                    TelaAcademia.CODIGO_LINHA_A_LINHA -> "Código Explicado Linha por Linha"
+                    TelaAcademia.LABORATORIO_SIMULADOR -> "Laboratório Prático de Simulação"
+                    TelaAcademia.QUIZ_MODULO -> "Desafio Quiz do Módulo"
+                    TelaAcademia.MARATONA_LUNA -> "Show do Python contra a Luna"
+                    TelaAcademia.DETETIVE_BUGS -> "Detetive de Bugs Reais"
+                    TelaAcademia.JOGO_FORCA_PYTHON -> "Minijogo da Forca Python"
+                    TelaAcademia.AJUDA -> "Ajuda e Acessibilidade"
+                }
+
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { paneTitle = tituloPainelAtual },
                     color = CorFundoEscuro
                 ) {
                     Column(
@@ -220,6 +238,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun CabecalhoStatusAluno() {
+        val anuncio by audioVoz.anuncioAtual
+        val textoRegiao = if (anuncio.texto.isNotBlank()) anuncio.texto else ultimaFalaLuna
+        val sufixoAtualizacao = if (anuncio.id % 2L == 1L) "\u200B" else ""
+        val modoRegiao = if (anuncio.urgente) LiveRegionMode.Assertive else LiveRegionMode.Polite
+
         Card(
             colors = CardDefaults.cardColors(containerColor = CorCartao),
             shape = RoundedCornerShape(12.dp),
@@ -232,7 +255,11 @@ class MainActivity : ComponentActivity() {
                     text = "🐍 ACADEMIA PYTHON DA LUNA",
                     color = CorAmareloDestaque,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.semantics {
+                        heading()
+                        contentDescription = "Academia Python da Luna"
+                    }
                 )
                 Text(
                     text = "Aluno: Edson | Patente: ${motorJogo.obterPatenteAtual()} | XP: ${motorJogo.xpTotal}",
@@ -247,7 +274,10 @@ class MainActivity : ComponentActivity() {
                     fontSize = 15.sp,
                     modifier = Modifier
                         .padding(top = 6.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .semantics {
+                            liveRegion = modoRegiao
+                            contentDescription = textoRegiao + sufixoAtualizacao
+                        }
                 )
             }
         }

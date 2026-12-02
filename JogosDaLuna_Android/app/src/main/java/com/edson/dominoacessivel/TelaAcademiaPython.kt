@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -1310,9 +1312,10 @@ private fun RenderJogoForca(
                     disabledContainerColor = if (estaCerta) Color(0xFF166534) else Color(0xFF334155)
                 ),
                 shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
-                    .size(width = 44.dp, height = 48.dp)
-                    .semantics {
+                    .size(48.dp)
+                    .semantics(mergeDescendants = true) {
                         contentDescription = when {
                             estaCerta -> "Letra ${letraChar.uppercaseChar()}, já acertada"
                             foiTentada -> "Letra ${letraChar.uppercaseChar()}, já errada"
@@ -1329,7 +1332,8 @@ private fun RenderJogoForca(
                     text = letraChar.uppercase(),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
         }

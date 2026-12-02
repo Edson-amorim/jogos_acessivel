@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
@@ -103,6 +105,13 @@ fun PecaDominoVisual(
     }
 
     val mod = Modifier
+        .then(
+            if (aoClicar != null) {
+                Modifier.minimumInteractiveComponentSize()
+            } else {
+                Modifier
+            }
+        )
         .size(width = larguraDp, height = alturaDp)
         .then(
             if (aoClicar != null) {
@@ -117,7 +126,9 @@ fun PecaDominoVisual(
         .semantics(mergeDescendants = true) {
             contentDescription = descricao
             if (aoClicar != null) {
-                stateDescription = estadoSelecao
+                if (estadoSelecao.isNotEmpty()) {
+                    stateDescription = estadoSelecao
+                }
                 selected = destaque
                 role = Role.Button
             }
@@ -266,12 +277,14 @@ fun CartaTrucoVisual(
                 color = CorDestaque,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.clearAndSetSemantics {}
             ) {
                 Text(
                     text = "${carta.valor}${carta.naipe.simbolo}",

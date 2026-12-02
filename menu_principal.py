@@ -14,16 +14,22 @@ import subprocess
 import sys
 import os
 
+try:
+    from acessibilidade_py import falar as _falar_leitor
+except Exception:
+    _falar_leitor = None
+
 def limpar_console():
     """Limpa o console dependendo do SO."""
     os.system('cls' if os.name == 'nt' else 'clear')
 
-def falar(texto):
-    """Tenta usar o motor de voz disponível."""
+def falar(texto, interromper=True):
+    """Envia a mensagem ao leitor de telas ativo e toca confirmação auditiva leve."""
+    if _falar_leitor:
+        _falar_leitor(texto, interromper=interromper)
     try:
         import winsound
-        # Apenas um beep curto como confirmação auditiva
-        winsound.Beep(800, 100)
+        winsound.Beep(800, 60)
     except Exception:
         pass
 
@@ -35,7 +41,8 @@ def exibir_menu():
         "3 - Calculadora Luna",
         "4 - Jogo da Forca",
         "5 - Academia Python da Luna (Aprenda Programação com Áudio e Quiz)",
-        "6 - Sair"
+        "6 - Guerra Estratégica: O Rei do Crime (Conquista, Armas e Submundo)",
+        "7 - Sair"
     ]
     
     while True:
@@ -46,9 +53,10 @@ def exibir_menu():
         for opcao in opcoes:
             print(opcao)
         print("="*50)
+        falar("Menu Principal Jogos da Luna. Digite um número de 1 a 7.", interromper=True)
         
         try:
-            escolha = input("\nEscolha um jogo (1-6): ").strip()
+            escolha = input("\nEscolha um jogo (1-7): ").strip()
             if escolha == '1':
                 falar("Iniciando domino acessível")
                 subprocess.run([sys.executable, "domino.py"], check=True)
@@ -71,11 +79,16 @@ def exibir_menu():
                 falar("Iniciando academia python da luna")
                 subprocess.run([sys.executable, "academia_python_luna.py"], check=True)
             elif escolha == '6':
+                falar("Iniciando guerra estratégica o rei do crime")
+                subprocess.run([sys.executable, "guerra_crime.py"], check=True)
+            elif escolha == '7':
                 print("\nSaindo dos jogos. Até mais!")
                 falar("Até mais!")
                 break
             else:
-                print("Opção inválida! Digite um número de 1 a 6.")
+                msg_invalida = "Opção inválida! Digite um número de 1 a 7."
+                print(msg_invalida)
+                falar(msg_invalida)
                 input("Pressione Enter para tentar novamente.")
         except KeyboardInterrupt:
             print("\n\nSaindo pelo usuário.")

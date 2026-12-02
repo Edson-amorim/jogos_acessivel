@@ -1,0 +1,100 @@
+# Handoff — Projeto Jogos Acessíveis (`C:\jogos_acessivels`)
+
+> **Instrução para a próxima sessão:** ao abrir uma nova conversa para continuar este projeto, leia primeiro `C:\jogos_acessivels\agents.md` e este `C:\jogos_acessivels\handoff.md`. **Lembre-se da regra de ouro:** nunca inventar nada sem consultar o usuário antes, seguir **TDD obrigatório** e manter acessibilidade em padrão de mercado em tudo.
+
+---
+
+## 1. Contexto Geral do Projeto
+
+- **Pasta local:** `C:\jogos_acessivels`
+- **Repositório GitHub (destino):** `https://github.com/Edson-amorim/jogos_acessivel`
+- **Distribuição de binários (`.apk` / `.exe`):** Google Drive do usuário
+- **Idioma obrigatório:** Português do Brasil (`pt-BR`)
+- **Frentes do projeto:**
+  1. **Android principal:** `JogosDaLuna_Android` (Dominó, Truco Paulista, Academia Python, Yu-Gi-Oh!, Guerra Estratégica: Rei do Crime, Sala Bluetooth)
+  2. **Android standalone:** `AcademiaPython_Android`
+  3. **Python Desktop / Console:** `menu_principal.py`, `domino.py`, `dominó.py`, `forca.py`, `guerra_crime.py`, `academia_python_luna.py`, `academia_python/modulos/`
+  4. **Web:** `index.html`, `domino.html`
+
+---
+
+## 2. Tudo que Já Foi Feito e Validado nesta Sessão
+
+### 2.1 Diretrizes e Processo
+- Criado **`C:\jogos_acessivels\agents.md`** contendo:
+  - Acessibilidade obrigatória em todas as plataformas.
+  - Pesquisa obrigatória na internet para substituir componentes não aprovados/deprecados por padrões aceitos no mercado.
+  - **TDD obrigatório** (`JUnit` no Android e `pytest` no Python — ciclo Red → Green → Refactor).
+  - Proibição de inventar funcionalidades ou alterações sem consultar o usuário.
+  - Regras de distribuição para GitHub e Google Drive + continuidade via `handoff.md`.
+
+### 2.2 Substituição de Componentes Não Aceitos pela Comunidade
+- **Python (Windows — Python 3.13.2):**
+  - **Removido** `accessible-output2` (v0.17, legado) e **instalado `accessible-output3` (v0.1.2)** (nota: `cytolk` não possui wheel/distribuição no PyPI para Python 3.13).
+  - Criado adaptador unificado **`acessibilidade_py.py`** (prioriza `cytolk` → `accessible_output3`, sem SAPI paralelo).
+  - Atualizados: `academia_python/modulos/voz_sons.py` (também corrigido o bug `ImportError` de `som_campeao`), `academia_python_luna.py` (corrigido `SyntaxWarning`), `menu_principal.py` (fala real no leitor de tela + prompt `1-7`), `forca.py` (leitura acessível + sons `.wav`), `domino.py`, `dominó.py`, `guerra_crime.py`, `DominoAcessivel.spec`.
+- **Web (`index.html` e `domino.html` — WCAG 2.2 AA):**
+  - Adicionados skip link, landmarks (`<header>`, `<main>`, `<nav>`, `<footer>`), `:focus-visible`, `prefers-reduced-motion`, `aria-hidden="true"` nos emojis, contraste ≥ 4,5:1, hierarquia correta de títulos (`h1` → `h2`), aviso de nova aba/download e correções de CSS/texto.
+- **Android — Eliminação de APIs deprecadas e antipadrões do TalkBack:**
+  - **`JogosDaLuna_Android/GerenciadorAudioVoz.kt` + `MainActivity.kt`:** removidos `View.announceForAccessibility()` e `AccessibilityEvent.TYPE_ANNOUNCEMENT` (deprecados oficialmente no Android 16 / API 36). Substituídos por estado observável `AnuncioAcessibilidade` + `BarraAnuncioLiveRegion` visível com `LiveRegionMode.Assertive` / `LiveRegionMode.Polite` + `paneTitle` em todas as 13 telas (`TelaJogo`).
+  - **`AcademiaPython_Android/audio/GerenciadorAudioVoz.kt` + `MainActivity.kt`:** removido o motor `TextToSpeech` interno (concorria com TalkBack), migrado para `LiveRegionMode` + `paneTitle` + `heading()`.
+  - **`ComponentesAcessiveis.kt` (ambos apps):** limpeza de símbolos/emojis da `contentDescription`, `clearAndSetSemantics {}` nos textos visuais internos (fim da fala duplicada no TalkBack), altura mínima `48.dp` e `heading()` no bloco de código.
+  - **`TabuleiroCanvas.kt`:** `minimumInteractiveComponentSize()` (48dp) nas pedras clicáveis de Dominó e `clearAndSetSemantics {}` nos textos/símbolos internos da `CartaTrucoVisual`.
+  - **`TelaAcademiaPython.kt`:** botões da forca corrigidos de `44.dp` para `48.dp × 48.dp` + `clearAndSetSemantics {}`.
+  - **`GerenciadorBluetoothDuelo.kt`:** removido `BluetoothAdapter.getDefaultAdapter()` (deprecado na API 31), usando apenas `bluetoothManager?.adapter`.
+  - **`TelaYugiohLuna.kt` (`obterIdRecursoCarta`):** substituído `Resources.getIdentifier()` (`DiscouragedApi`, risco com `isShrinkResources = true`) por mapa estático `MAPA_IMAGENS_CARTAS_YUGIOH` (`R.drawable.carta_1` .. `R.drawable.carta_64`).
+  - **Dependências AndroidX atualizadas (ambos `app/build.gradle.kts`):** `compose-bom:2025.05.00`, `core-ktx:1.15.0`, `lifecycle-runtime-ktx:2.8.7`, `activity-compose:1.10.1` (mantendo `minSdk = 21` e `compileSdk = 35`).
+  - **APKs de Release gerados e validados (`assembleRelease` + `lintVitalRelease` + 22/22 testes JUnit):** `C:\jogos_acessivels\JogosDaLuna.apk` (atualizado também na raiz `G:\Meu Drive\JogosDaLuna.apk`) e `C:\jogos_acessivels\AcademiaPythonLuna.apk`.
+
+### 2.3 Correção de Erros Graves nos Jogos Android + TDD (JUnit)
+- Adicionado `testImplementation("junit:junit:4.13.2")` em ambos `app/build.gradle.kts`.
+- **Yu-Gi-Oh! (`MotorYugioh.kt` e `TelaYugiohLuna.kt`) — 10 testes em `MotorYugiohTest.kt`:**
+  1. Removidos setters perigosos `monstroJogador = ...` / `monstroOponente = ...` que davam `clear()` e apagavam os 3 monstros do campo ao destruir/reviver 1 carta. Criados `destruirMonstro()`, `aplicarBuracoNegro()`, `aplicarRaigeki()`, `aplicarRenascimentoDoMonstro()`, `aplicarEspadasDaLuz()`.
+  2. Criados `obterProximoMonstroAtacanteJogador()` e `obterProximoMonstroMudarPosicaoJogador()` para permitir atacar e mudar posição do 2º e 3º monstros em campo.
+  3. Corrigido foco do TalkBack na mão (`key(carta.id, idx)` sem `sel`) + `heading()` + `clearAndSetSemantics {}`.
+  4. Corrigido vazamento visual e no TalkBack de cartas ocultas do oponente em `CardMonstroVisual` (e exibição real de `atkAtual`/`defAtual`).
+  5. Alinhados os códigos dos 3 Deuses Egípcios (`DEUS_SLIFER`, `DEUS_OBELISCO`, `DRAGAO_RA`) e `FEITICEIRA` no catálogo + `aplicarEfeitoInvocacao()`.
+  6. Armadilhas condicionais (`ARM_BURACO >= 1000`, `ARM_VIRUS_KAIBA >= 1500`) não são mais destruídas quando condição falha; `Jinzo` só anula armadilhas quando face para cima (`!oculto`); `Parede de Espelhos` anuncia redução de ATK.
+  7. `obterFusoesPossiveisJogador()` exige `Polimerização` na mão; `Pote da Ganância` removido antes das compras; `avancarFaseTorneio` verifica Exodia; `CancellationException` relançada corretamente na corrotina da IA; texto do personalizador corrigido de "32 cartas" para 66 cartas; atalho `KEYCODE_0` para Deck 10.
+  8. Corrigido modo `DUELO_BLUETOOTH` do Yu-Gi-Oh! (agora envia `"JOGAR"`, `"ATACAR"` e `"PASSAR"` e não executa a IA ao passar o turno).
+- **Dominó e Truco (`MainActivity.kt`) — testes em `MotorDominoTest.kt` e `MotorTrucoTest.kt`:**
+  - Corrigido o mesmo bug de perda de foco do TalkBack ao selecionar peças/cartas: removidos `estaSelecionada` (Dominó) e `selecionada` (Truco) das chamadas `key(...)`.
+- **Guerra Estratégica: Rei do Crime (`MotorGuerraCrime.kt` e `TelaGuerraCrime.kt`) — testes em `MotorGuerraCrimeTest.kt`:**
+  - Corrigido bug de recomposição do Jetpack Compose: `espionarCidade`, `realizarAtaque`, `finalizarTurno` e `GUERRA_CIDADE_TOMADA` agora substituem o elemento na `SnapshotStateList` (`cidades[idx] = cidade.copy(...)`) para atualizar o mapa imediatamente.
+  - Adicionada validação contra quantidades negativas de tropas em `realizarAtaque`.
+  - Corrigido componente reutilizável `BotaoAcessivel` em `TelaGuerraCrime.kt`: limpeza de emojis na `contentDescription`, `clearAndSetSemantics {}` no texto interno (sem fala duplicada), `defaultMinSize(minHeight = 58.dp)` (compatível com fontes grandes) e `heading()` nos títulos.
+- **Bluetooth Universal (`TelaBluetoothUniversal.kt`):**
+  - Adicionado `heading()` no título principal sem leitura do emoji decorativo.
+
+---
+
+## 3. Pendências e Próximos Passos (Consultar o Usuário Antes de Executar)
+
+1. **Testar no celular Android** o novo `JogosDaLuna.apk` já disponível na raiz do Google Drive (`G:\Meu Drive\JogosDaLuna.apk`) e na pasta local.
+2. **Imagens faltantes do Yu-Gi-Oh!:** `res/drawable` tem `carta_1.png` até `carta_64.png`; faltam `carta_65.png` (*Polimerização*) e `carta_66.png` (*Dragão Caveira Negro*), atualmente usando fallback `carta_1`.
+3. **Testes TDD em Python (`pytest`):** criar suíte automatizada em Python para `acessibilidade_py.py`, `forca.py`, `domino.py`, `guerra_crime.py` e `academia_python_luna.py`.
+4. **Melhorias opcionais no repositório GitHub (consultar o usuário antes):**
+   - Atualizar `README.md` (atualmente tem apenas 1 linha).
+   - Remover senhas padrão de keystore hardcoded nos dois `app/build.gradle.kts` (`"android123"`).
+   - Confirmar com o usuário se `dominó.py` (com acento) e `domino.py` (sem acento) devem ser unificados.
+   - Confirmar se a subpasta `G:\Meu Drive\jogos_acessivels` deve ser removida ou mantida no Google Drive.
+
+---
+
+## 4. Comandos Úteis de Verificação Rápida
+
+- **Testes unitários Android (TDD):**
+  ```powershell
+  cd C:\jogos_acessivels\JogosDaLuna_Android
+  .\gradlew.bat testDebugUnitTest compileDebugKotlin
+  ```
+- **Compilação AcademiaPython Android:**
+  ```powershell
+  cd C:\jogos_acessivels\AcademiaPython_Android
+  .\gradlew.bat compileDebugKotlin
+  ```
+- **Validação Python:**
+  ```powershell
+  cd C:\jogos_acessivels
+  python -m py_compile acessibilidade_py.py menu_principal.py forca.py domino.py "dominó.py" guerra_crime.py academia_python_luna.py academia_python\modulos\voz_sons.py
+  ```

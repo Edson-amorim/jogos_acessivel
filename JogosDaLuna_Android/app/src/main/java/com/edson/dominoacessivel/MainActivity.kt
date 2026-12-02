@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -72,7 +73,8 @@ enum class TelaJogo {
     FIM_PARTIDA_TRUCO,
     ACADEMIA_PYTHON,
     YUGIOH_LUNA,
-    BLUETOOTH_SALA
+    BLUETOOTH_SALA,
+    GUERRA_CRIME
 }
 
 data class OpcaoMenu(val id: Int, val titulo: String, val fala: String)
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var motorJogoPython: MotorJogoPython
     private val estadoAcademiaPython = EstadoAcademiaPython()
     private val estadoYugiohLuna = EstadoYugiohLuna()
+    private val estadoGuerraCrime = EstadoGuerraCrime()
     private val motorLuna = MotorLunaBayesMonteCarlo()
     private val redeNeuralTruco = RedeNeuralTrucoLuna()
 
@@ -136,24 +139,29 @@ class MainActivity : ComponentActivity() {
             "Opção 4: Jogar Yu-Gi-Oh! Duelo Acessível. Escolha seu Deck de Yugi, Kaiba, Joey ou Luna e duele na arena"
         ),
         OpcaoMenu(
+            10,
+            "5 - Guerra Estratégica: Rei do Crime (Conquista, Armas e Bluetooth)",
+            "Opção 5: Jogar Guerra Estratégica: Rei do Crime. Comece com 10 soldados, 1 helicóptero, 1 tanque e armas. Conquiste cidades para ser o Rei do Crime!"
+        ),
+        OpcaoMenu(
             5,
-            "5 - Informar / Alterar Nome do Jogador",
-            "Opção 5: Informar ou alterar o nome do jogador"
+            "6 - Informar / Alterar Nome do Jogador",
+            "Opção 6: Informar ou alterar o nome do jogador"
         ),
         OpcaoMenu(
             6,
-            "6 - Ajuda e Comandos (Dominó, Truco, Python e Yu-Gi-Oh!)",
-            "Opção 6: Ajuda e instruções de uso do Dominó, Truco, Academia Python e Yu-Gi-Oh!"
+            "7 - Ajuda e Comandos (Dominó, Truco, Python, Yu-Gi-Oh e Guerra)",
+            "Opção 7: Ajuda e instruções de uso dos jogos"
         ),
         OpcaoMenu(
             8,
-            "7 - Jogar via Bluetooth (Dominó, Truco, Python e Yu-Gi-Oh)",
-            "Opção 7: Duelo via Bluetooth entre 2 celulares pareados. Escolha Dominó, Truco, Python ou Yu-Gi-Oh!"
+            "8 - Jogar via Bluetooth (Dominó, Truco, Python, Yu-Gi-Oh e Guerra)",
+            "Opção 8: Duelo via Bluetooth entre 2 celulares pareados. Escolha Dominó, Truco, Python, Yu-Gi-Oh ou Guerra do Crime!"
         ),
         OpcaoMenu(
             7,
-            "8 - Sair do Aplicativo",
-            "Opção 8: Sair do aplicativo"
+            "9 - Sair do Aplicativo",
+            "Opção 9: Sair do aplicativo"
         )
     )
 
@@ -206,62 +214,131 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
+                val tituloPainelAtual = when (telaAtual) {
+                    TelaJogo.INFORMAR_NOME -> "Informar Nome do Jogador"
+                    TelaJogo.SELECAO_JOGO -> "Seleção de Jogos da Luna"
+                    TelaJogo.MENU_PRINCIPAL -> "Dominó Acessível - Menu Principal"
+                    TelaJogo.ESCOLHA_PARCEIRO -> "Dominó Acessível - Escolha de Parceiro"
+                    TelaJogo.AJUDA -> "Ajuda e Comandos Acessíveis"
+                    TelaJogo.PARTIDA -> "Partida de Dominó Acessível"
+                    TelaJogo.FIM_PARTIDA -> "Resultado da Partida de Dominó"
+                    TelaJogo.PARTIDA_TRUCO -> "Partida de Truco Paulista"
+                    TelaJogo.FIM_PARTIDA_TRUCO -> "Resultado da Partida de Truco"
+                    TelaJogo.ACADEMIA_PYTHON -> "Academia Python da Luna"
+                    TelaJogo.YUGIOH_LUNA -> "Yu-Gi-Oh! Duelo Acessível"
+                    TelaJogo.BLUETOOTH_SALA -> "Sala Multijogador Bluetooth"
+                    TelaJogo.GUERRA_CRIME -> "Guerra Estratégica: Rei do Crime"
+                }
+
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { paneTitle = tituloPainelAtual },
                     color = CorFundoMesa
                 ) {
-                    val tick = versaoEstado
-                    if (tick >= 0) {
-                        when (telaAtual) {
-                            TelaJogo.INFORMAR_NOME -> TelaInformarNome()
-                            TelaJogo.SELECAO_JOGO -> TelaSelecaoJogo()
-                            TelaJogo.MENU_PRINCIPAL -> TelaMenuPrincipal()
-                            TelaJogo.ESCOLHA_PARCEIRO -> TelaEscolhaParceiro()
-                            TelaJogo.AJUDA -> TelaAjuda()
-                            TelaJogo.PARTIDA -> TelaPartida()
-                            TelaJogo.FIM_PARTIDA -> TelaFimPartida()
-                            TelaJogo.PARTIDA_TRUCO -> TelaPartidaTruco()
-                            TelaJogo.FIM_PARTIDA_TRUCO -> TelaFimPartidaTruco()
-                            TelaJogo.ACADEMIA_PYTHON -> TelaAcademiaPython(
-                                estado = estadoAcademiaPython,
-                                motorJogo = motorJogoPython,
-                                audioVoz = audioVoz,
-                                nomeJogador = nomeUsuario,
-                                aoVoltarParaJogosDaLuna = {
-                                    telaAtual = TelaJogo.SELECAO_JOGO
-                                    anunciarSelecaoJogo()
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        BarraAnuncioLiveRegion(audioVoz = audioVoz)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            val tick = versaoEstado
+                            if (tick >= 0) {
+                                when (telaAtual) {
+                                    TelaJogo.INFORMAR_NOME -> TelaInformarNome()
+                                    TelaJogo.SELECAO_JOGO -> TelaSelecaoJogo()
+                                    TelaJogo.MENU_PRINCIPAL -> TelaMenuPrincipal()
+                                    TelaJogo.ESCOLHA_PARCEIRO -> TelaEscolhaParceiro()
+                                    TelaJogo.AJUDA -> TelaAjuda()
+                                    TelaJogo.PARTIDA -> TelaPartida()
+                                    TelaJogo.FIM_PARTIDA -> TelaFimPartida()
+                                    TelaJogo.PARTIDA_TRUCO -> TelaPartidaTruco()
+                                    TelaJogo.FIM_PARTIDA_TRUCO -> TelaFimPartidaTruco()
+                                    TelaJogo.ACADEMIA_PYTHON -> TelaAcademiaPython(
+                                        estado = estadoAcademiaPython,
+                                        motorJogo = motorJogoPython,
+                                        audioVoz = audioVoz,
+                                        nomeJogador = nomeUsuario,
+                                        aoVoltarParaJogosDaLuna = {
+                                            telaAtual = TelaJogo.SELECAO_JOGO
+                                            anunciarSelecaoJogo()
+                                        }
+                                    )
+                                    TelaJogo.YUGIOH_LUNA -> TelaYugiohLuna(
+                                        estado = estadoYugiohLuna,
+                                        nomeJogador = nomeUsuario,
+                                        audioVoz = audioVoz,
+                                        scope = lifecycleScope,
+                                        aoAbrirTelaNome = {
+                                            abrirTelaInformarNome(TelaJogo.YUGIOH_LUNA)
+                                        },
+                                        aoVoltarParaJogosDaLuna = {
+                                            estadoYugiohLuna.jobTurnoIa?.cancel()
+                                            telaAtual = TelaJogo.SELECAO_JOGO
+                                            anunciarSelecaoJogo()
+                                        }
+                                    )
+                                    TelaJogo.BLUETOOTH_SALA -> TelaBluetoothUniversal(
+                                        gerenciadorBt = gerenciadorBt,
+                                        nomeJogador = nomeUsuario,
+                                        audioVoz = audioVoz,
+                                        aoIniciarJogoBluetooth = { jogo ->
+                                            iniciarJogoPorBluetooth(jogo)
+                                        },
+                                        aoVoltar = {
+                                            telaAtual = TelaJogo.SELECAO_JOGO
+                                            anunciarSelecaoJogo()
+                                        }
+                                    )
+                                    TelaJogo.GUERRA_CRIME -> TelaGuerraCrime(
+                                        estadoGuerra = estadoGuerraCrime,
+                                        audioVoz = audioVoz,
+                                        gerenciadorBt = gerenciadorBt,
+                                        nomeJogador = nomeUsuario,
+                                        aoVoltarMenu = {
+                                            telaAtual = TelaJogo.SELECAO_JOGO
+                                            anunciarSelecaoJogo()
+                                        }
+                                    )
                                 }
-                            )
-                            TelaJogo.YUGIOH_LUNA -> TelaYugiohLuna(
-                                estado = estadoYugiohLuna,
-                                nomeJogador = nomeUsuario,
-                                audioVoz = audioVoz,
-                                scope = lifecycleScope,
-                                aoAbrirTelaNome = {
-                                    abrirTelaInformarNome(TelaJogo.YUGIOH_LUNA)
-                                },
-                                aoVoltarParaJogosDaLuna = {
-                                    estadoYugiohLuna.jobTurnoIa?.cancel()
-                                    telaAtual = TelaJogo.SELECAO_JOGO
-                                    anunciarSelecaoJogo()
-                                }
-                            )
-                            TelaJogo.BLUETOOTH_SALA -> TelaBluetoothUniversal(
-                                gerenciadorBt = gerenciadorBt,
-                                nomeJogador = nomeUsuario,
-                                audioVoz = audioVoz,
-                                aoIniciarJogoBluetooth = { jogo ->
-                                    iniciarJogoPorBluetooth(jogo)
-                                },
-                                aoVoltar = {
-                                    telaAtual = TelaJogo.SELECAO_JOGO
-                                    anunciarSelecaoJogo()
-                                }
-                            )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Região ativa visível (Live Region oficial do Jetpack Compose) que substitui
+     * announceForAccessibility() / TYPE_ANNOUNCEMENT de forma compatível com Android 16+.
+     */
+    @Composable
+    private fun BarraAnuncioLiveRegion(audioVoz: GerenciadorAudioVoz) {
+        val anuncio by audioVoz.anuncioAtual
+        if (anuncio.texto.isBlank()) return
+        val sufixoAtualizacao = if (anuncio.id % 2L == 1L) "\u200B" else ""
+        val modoRegiao = if (anuncio.urgente) LiveRegionMode.Assertive else LiveRegionMode.Polite
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CorPainelMesa)
+                .border(1.dp, CorDestaque.copy(alpha = 0.6f))
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .semantics {
+                    liveRegion = modoRegiao
+                    contentDescription = anuncio.texto + sufixoAtualizacao
+                }
+        ) {
+            Text(
+                text = anuncio.texto,
+                color = CorTextoClaro,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2
+            )
         }
     }
 
@@ -400,6 +477,14 @@ class MainActivity : ComponentActivity() {
             8 -> {
                 abrirTelaBluetoothUniversal()
             }
+            10 -> {
+                telaAtual = TelaJogo.GUERRA_CRIME
+                audioVoz.tocarHelicoptero()
+                audioVoz.falar(
+                    "Guerra Estratégica: Rei do Crime! Bem-vindo, Comandante $nomeUsuario. Você começa no Quartel-General com 10 soldados, 1 helicóptero, 1 tanque e armas. Conquiste as cidades para ser o Rei do Crime!",
+                    interromper = true
+                )
+            }
         }
     }
 
@@ -467,6 +552,11 @@ class MainActivity : ComponentActivity() {
             JogoBluetooth.YUGIOH -> {
                 telaAtual = TelaJogo.YUGIOH_LUNA
                 estadoYugiohLuna.abrirTelaBluetooth(this, audioVoz)
+            }
+            JogoBluetooth.GUERRA_CRIME -> {
+                telaAtual = TelaJogo.GUERRA_CRIME
+                audioVoz.tocarHelicoptero()
+                audioVoz.falar("Modo Guerra Estratégica: Rei do Crime iniciado via Bluetooth! Una forças em aliança militar ou traia seu parceiro para tomar o poder supremo!", interromper = true)
             }
         }
     }
@@ -1918,10 +2008,18 @@ class MainActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_2 -> { confirmarSelecaoJogo(2); return true }
                     KeyEvent.KEYCODE_3 -> { confirmarSelecaoJogo(3); return true }
                     KeyEvent.KEYCODE_4 -> { confirmarSelecaoJogo(4); return true }
-                    KeyEvent.KEYCODE_5 -> { confirmarSelecaoJogo(5); return true }
-                    KeyEvent.KEYCODE_6 -> { confirmarSelecaoJogo(6); return true }
-                    KeyEvent.KEYCODE_7 -> { confirmarSelecaoJogo(7); return true }
+                    KeyEvent.KEYCODE_5 -> { confirmarSelecaoJogo(10); return true }
+                    KeyEvent.KEYCODE_6 -> { confirmarSelecaoJogo(5); return true }
+                    KeyEvent.KEYCODE_7 -> { confirmarSelecaoJogo(6); return true }
                     KeyEvent.KEYCODE_8 -> { confirmarSelecaoJogo(8); return true }
+                    KeyEvent.KEYCODE_9 -> { confirmarSelecaoJogo(7); return true }
+                }
+            }
+            TelaJogo.GUERRA_CRIME -> {
+                if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK) {
+                    telaAtual = TelaJogo.SELECAO_JOGO
+                    anunciarSelecaoJogo()
+                    return true
                 }
             }
             TelaJogo.YUGIOH_LUNA -> {
@@ -2213,6 +2311,7 @@ class MainActivity : ComponentActivity() {
                     2 -> Color(0xFF15803D) // Verde truco
                     3 -> Color(0xFF6D28D9) // Roxo python
                     4 -> Color(0xFFB45309) // Dourado escuro Yu-Gi-Oh!
+                    10 -> Color(0xFF78350F) // Bronze Militar Guerra Rei do Crime
                     5 -> Color(0xFF0F766E) // Turquesa informar/alterar nome
                     6 -> Color(0xFF0369A1) // Azul ajuda
                     8 -> Color(0xFF0284C7) // Azul bluetooth
@@ -2596,7 +2695,8 @@ class MainActivity : ComponentActivity() {
                         ) {
                             maoCard.forEachIndexed { idx, pedraMao ->
                                 val estaSelecionada = (idx == idxCard)
-                                key(idx, pedraMao.a, pedraMao.b, estaSelecionada) {
+                                // Chave estável (sem 'estaSelecionada') para o TalkBack manter o foco
+                                key(idx, pedraMao.a, pedraMao.b) {
                                     PecaDominoVisual(
                                         pedra = pedraMao,
                                         destaque = estaSelecionada,
@@ -3114,7 +3214,8 @@ class MainActivity : ComponentActivity() {
                         ) {
                             maoJog.forEachIndexed { idx, carta ->
                                 val selecionada = (idx == idxSeguro)
-                                key(idx, carta.valor, carta.naipe.name, selecionada, partida.ehMaoDeFerro) {
+                                // Chave estável (sem 'selecionada') para o TalkBack manter o foco
+                                key(idx, carta.valor, carta.naipe.name) {
                                     CartaTrucoVisual(
                                         carta = carta,
                                         valorManilha = partida.valorManilha,

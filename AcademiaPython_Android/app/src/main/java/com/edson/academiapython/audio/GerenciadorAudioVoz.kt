@@ -5,27 +5,39 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import com.edson.academiapython.R
-import java.util.Locale
 
 /**
- * Módulo responsável pela síntese de voz (TextToSpeech) em Português do Brasil,
- * leitura adaptada de símbolos de código Python para acessibilidade e efeitos sonoros.
+ * Representa o anúncio atual publicado na Live Region do Jetpack Compose
+ * para leitura nativa pelo TalkBack, sem motor TextToSpeech paralelo.
+ */
+data class AnuncioAcessibilidade(
+    val id: Long = 0L,
+    val texto: String = "",
+    val urgente: Boolean = true
+)
+
+/**
+ * Gerenciador de Áudio e Acessibilidade da Academia Python da Luna.
+ *
+ * Padrão moderno Android / Jetpack Compose:
+ * - O motor TextToSpeech interno foi removido para nunca competir ou sobrepor
+ *   a voz do leitor de telas nativo do sistema (TalkBack).
+ * - Os anúncios são publicados em estado observável lido por uma Live Region
+ *   visível no Jetpack Compose (LiveRegionMode.Polite / Assertive).
  */
 class GerenciadorAudioVoz(
     context: Context,
     private val aoPronto: () -> Unit = {}
-) : TextToSpeech.OnInitListener {
+) {
 
-    private var tts: TextToSpeech? = null
-    private var ttsPronto = false
-    private val filaPendente = mutableListOf<Pair<String, Boolean>>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var falaImediataRunnable: Runnable? = null
-    private val accessibilityManager =
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    private var contadorAnuncios = 0L
+
+    private val _anuncioAtual = mutableStateOf(AnuncioAcessibilidade())
+    val anuncioAtual: State<AnuncioAcessibilidade> = _anuncioAtual
 
     private val soundPool: SoundPool
     private val somBatida: Int
@@ -39,16 +51,7 @@ class GerenciadorAudioVoz(
     var velocidadeFala: Float = 1.0f
         private set
 
-    private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-        .build()
-    private var contadorUtterance = 0L
-
     init {
-        tts = TextToSpeech(context.applicationContext, this)
-        tts?.setAudioAttributes(speechAttributes)
-
         val sfxAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -66,68 +69,35 @@ class GerenciadorAudioVoz(
         somVitoria = soundPool.load(context, R.raw.vitoria, 1)
         somDerrota = soundPool.load(context, R.raw.derrota, 1)
         somCampeao = soundPool.load(context, R.raw.campeao, 1)
-    }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val localePtBr = Locale("pt", "BR")
-            val res = tts?.setLanguage(localePtBr)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.setLanguage(Locale.getDefault())
-            }
-            tts?.setAudioAttributes(speechAttributes)
-            tts?.setSpeechRate(velocidadeFala)
-
-            ttsPronto = true
-            synchronized(filaPendente) {
-                for ((texto, interromper) in filaPendente) {
-                    falar(texto, interromper)
-                }
-                filaPendente.clear()
-            }
+        // Inicialização imediata sem bloqueio de motor TTS
+        mainHandler.post {
             aoPronto()
         }
     }
 
     fun alternarVelocidadeFala(): String {
-        velocidadeFala = when {
-            velocidadeFala < 1.0f -> 1.0f
-            velocidadeFala == 1.0f -> 1.25f
-            velocidadeFala == 1.25f -> 1.5f
-            else -> 0.85f
-        }
-        tts?.setSpeechRate(velocidadeFala)
-        val descricao = when (velocidadeFala) {
-            0.85f -> "pausada (0.85x)"
-            1.0f -> "normal (1.0x)"
-            1.25f -> "rápida (1.25x)"
-            else -> "muito rápida (1.5x)"
-        }
-        falar("Velocidade da voz da Luna ajustada para $descricao.", interromper = true)
-        return descricao
+        falar(
+            "A velocidade e a voz são ajustadas diretamente nas configurações do seu leitor de tela (TalkBack).",
+            interromper = true
+        )
+        return "controlada pelo leitor do sistema"
     }
 
+    /**
+     * Publica o texto na Live Region do Jetpack Compose para que o TalkBack
+     * anuncie usando a voz e a velocidade configuradas pelo usuário.
+     */
     fun falar(texto: String, interromper: Boolean = true) {
-        if (texto.isBlank()) return
-        if (!ttsPronto) {
-            synchronized(filaPendente) {
-                if (interromper) filaPendente.clear()
-                filaPendente.add(texto to interromper)
-            }
-            return
-        }
-        falaImediataRunnable?.let { mainHandler.removeCallbacks(it) }
-        val idFala = "f_${++contadorUtterance}"
-        val leitorAtivo = accessibilityManager?.isEnabled == true && accessibilityManager.isTouchExplorationEnabled
-        if (interromper && leitorAtivo) {
-            val runnable = Runnable {
-                tts?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, idFala)
-            }
-            falaImediataRunnable = runnable
-            mainHandler.postDelayed(runnable, 90L)
-        } else {
-            val modoFila = if (interromper) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            tts?.speak(texto, modoFila, null, idFala)
+        val limpo = texto.trim()
+        if (limpo.isEmpty()) return
+        mainHandler.post {
+            contadorAnuncios++
+            _anuncioAtual.value = AnuncioAcessibilidade(
+                id = contadorAnuncios,
+                texto = limpo,
+                urgente = interromper
+            )
         }
     }
 
@@ -188,8 +158,6 @@ class GerenciadorAudioVoz(
     }
 
     fun liberar() {
-        tts?.stop()
-        tts?.shutdown()
         soundPool.release()
     }
 }

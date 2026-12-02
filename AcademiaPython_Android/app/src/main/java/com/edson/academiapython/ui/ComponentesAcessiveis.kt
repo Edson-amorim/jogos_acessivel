@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,9 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -36,6 +38,17 @@ val CorAzulBotao = Color(0xFF1D4ED8)
 val CorRoxoLuna = Color(0xFF6D28D9)
 val CorVermelhoErro = Color(0xFFDC2626)
 
+/** Remove símbolos decorativos para que o TalkBack leia apenas o texto útil. */
+private fun limparSimbolosDecorativos(texto: String): String {
+    return texto
+        .replace("◀", "")
+        .replace("▶", "")
+        .replace("✔", "")
+        .replace("🔊", "")
+        .replace("↩", "")
+        .trim()
+}
+
 @Composable
 fun BotaoAcessivelGrande(
     texto: String,
@@ -47,6 +60,7 @@ fun BotaoAcessivelGrande(
     val corReal = if (selecionado) Color(0xFFD97706) else corFundo
     val borda = if (selecionado) 3.dp else 1.dp
     val corBorda = if (selecionado) CorAmareloDestaque else Color.White.copy(alpha = 0.35f)
+    val descricaoLimpa = limparSimbolosDecorativos(descricaoAcessivel)
 
     Button(
         onClick = aoClicar,
@@ -54,12 +68,15 @@ fun BotaoAcessivelGrande(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .padding(vertical = 4.dp)
             .border(borda, corBorda, RoundedCornerShape(12.dp))
-            .semantics {
-                contentDescription = descricaoAcessivel
-                role = Role.Button
-                stateDescription = if (selecionado) "Selecionado" else ""
+            .semantics(mergeDescendants = true) {
+                contentDescription = descricaoLimpa
+                selected = selecionado
+                if (selecionado) {
+                    stateDescription = "Selecionado"
+                }
             }
     ) {
         Text(
@@ -71,6 +88,7 @@ fun BotaoAcessivelGrande(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 6.dp)
+                .clearAndSetSemantics {}
         )
     }
 }
@@ -87,6 +105,11 @@ fun BarraNavegacaoAcessivel(
     aoOuvir: () -> Unit,
     aoVoltar: () -> Unit
 ) {
+    val descAnterior = limparSimbolosDecorativos(rotuloAnterior)
+    val descProximo = limparSimbolosDecorativos(rotuloProximo)
+    val descConfirmar = limparSimbolosDecorativos(rotuloConfirmar)
+    val descOuvir = limparSimbolosDecorativos(rotuloOuvir)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,18 +125,32 @@ fun BarraNavegacaoAcessivel(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155)),
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = rotuloAnterior }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = descAnterior }
             ) {
-                Text(rotuloAnterior, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    rotuloAnterior,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
             Button(
                 onClick = aoProximo,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155)),
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = rotuloProximo }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = descProximo }
             ) {
-                Text(rotuloProximo, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    rotuloProximo,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
         }
         Row(
@@ -126,9 +163,16 @@ fun BarraNavegacaoAcessivel(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
                     modifier = Modifier
                         .weight(1f)
-                        .semantics { contentDescription = rotuloConfirmar }
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = descConfirmar }
                 ) {
-                    Text(rotuloConfirmar, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        rotuloConfirmar,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
                 }
             }
             Button(
@@ -136,18 +180,32 @@ fun BarraNavegacaoAcessivel(
                 colors = ButtonDefaults.buttonColors(containerColor = CorRoxoLuna),
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = rotuloOuvir }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = descOuvir }
             ) {
-                Text(rotuloOuvir, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    rotuloOuvir,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
             Button(
                 onClick = aoVoltar,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF991B1B)),
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = "Voltar para a tela anterior" }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "Voltar para a tela anterior" }
             ) {
-                Text("↩ Voltar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    "↩ Voltar",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
         }
     }
@@ -172,7 +230,8 @@ fun BlocoCodigoPython(
                 text = titulo,
                 color = CorAmareloDestaque,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = 15.sp,
+                modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = codigo,
@@ -189,14 +248,16 @@ fun BlocoCodigoPython(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics {
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) {
                         contentDescription = "Ouvir leitura falada do código Python com símbolos explicados"
                     }
             ) {
                 Text(
                     "🔊 Ouvir Código Python (Leitura Simbólica)",
                     color = Color.White,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clearAndSetSemantics {}
                 )
             }
         }

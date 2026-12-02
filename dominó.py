@@ -22,8 +22,8 @@ import ctypes
 import math
 
 try:
-    from accessible_output2.outputs.auto import Auto
-    _falador = Auto()
+    from acessibilidade_py import obter_falador
+    _falador = obter_falador()
 except Exception:
     _falador = None
 

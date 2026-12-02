@@ -23,7 +23,8 @@ enum class JogoBluetooth(val titulo: String, val icone: String, val descricao: S
     DOMINO("Dominó Acessível", "🀥", "Duelo de Dominó para 2 jogadores em 2 celulares"),
     TRUCO("Truco Paulista", "🃏", "Partida de Truco Paulista com tentos e manilhas"),
     PYTHON("Academia Python", "🐍", "Duelo de Conhecimento e Quiz de Programação"),
-    YUGIOH("Yu-Gi-Oh! Duelo Acessível", "⚔️", "Duelo com Decks, Monstros e Magias")
+    YUGIOH("Yu-Gi-Oh! Duelo Acessível", "⚔️", "Duelo com Decks, Monstros e Magias"),
+    GUERRA_CRIME("Guerra Estratégica: Rei do Crime", "🎖️", "Guerra tática, acordos, armas e conquista de cidades")
 }
 
 enum class EstadoBluetoothDuelo {
@@ -49,7 +50,8 @@ class GerenciadorBluetoothDuelo(private val context: Context) {
     val dispositivosPareados = mutableStateListOf<BluetoothDevice>()
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-    private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+    // BluetoothManager.adapter substitui BluetoothAdapter.getDefaultAdapter() (deprecado na API 31)
+    private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
 
     private var serverSocket: BluetoothServerSocket? = null
     private var clientSocket: BluetoothSocket? = null

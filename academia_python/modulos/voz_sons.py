@@ -1,6 +1,7 @@
 """
 Módulo de Acessibilidade e Efeitos Sonoros para a versão Python da Academia Python da Luna.
-Compatível com leitor de telas nativo (NVDA via accessible_output2 ou console direto) e arquivos .wav.
+Utiliza o adaptador unificado de acessibilidade (cytolk / accessible_output3 / fallback)
+para envio direto ao leitor de telas nativo e efeitos sonoros em arquivos .wav.
 A síntese por SAPI foi removida para não atropelar a tecnologia assistiva do sistema.
 """
 
@@ -12,24 +13,23 @@ try:
 except ImportError:
     winsound = None
 
-try:
-    from accessible_output2.outputs.auto import Auto
-    _falador = Auto()
-except Exception:
-    _falador = None
-
 PASTA_BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PASTA_SONS = os.path.join(os.path.dirname(PASTA_BASE), "sons")
+PASTA_RAIZ = os.path.dirname(PASTA_BASE)
+if PASTA_RAIZ not in sys.path:
+    sys.path.insert(0, PASTA_RAIZ)
+
+try:
+    from acessibilidade_py import falar as _falar_adaptador
+except Exception:
+    _falar_adaptador = None
+
+PASTA_SONS = os.path.join(PASTA_RAIZ, "sons")
 
 
 def falar(texto, interromper=True):
     """Envia o texto para o leitor de telas do sistema se disponível."""
-    if _falador:
-        try:
-            _falador.speak(texto, interrupt=interromper)
-            return
-        except Exception:
-            pass
+    if _falar_adaptador:
+        _falar_adaptador(texto, interromper=interromper)
 
 
 def _tocar_som(nome_arquivo, freqs_fallback):
@@ -67,3 +67,7 @@ def som_erro():
 
 def som_conclusao():
     _tocar_som("campeao.wav", [(800, 100), (1000, 100), (1200, 100), (1600, 300)])
+
+
+# Alias mantido para compatibilidade com academia_python_luna.py
+som_campeao = som_conclusao

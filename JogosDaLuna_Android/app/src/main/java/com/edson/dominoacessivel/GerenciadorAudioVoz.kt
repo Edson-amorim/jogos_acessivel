@@ -1,31 +1,42 @@
 package com.edson.dominoacessivel
 
-import android.app.Activity
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.View
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+
+/**
+ * Representa o anúncio atual publicado na Live Region do Jetpack Compose
+ * para leitura nativa pelo TalkBack, substituindo as APIs deprecadas
+ * View.announceForAccessibility() e AccessibilityEvent.TYPE_ANNOUNCEMENT.
+ */
+data class AnuncioAcessibilidade(
+    val id: Long = 0L,
+    val texto: String = "",
+    val urgente: Boolean = true
+)
 
 /**
  * Gerenciador de Áudio e Acessibilidade dos Jogos da Luna.
- * O sintetizador de voz interno customizado (TTS com pitch) foi removido
- * para tornar o aplicativo mais leve e permitir que o leitor de telas nativo
- * do sistema operacional (TalkBack / leitor do sistema) leia diretamente
- * todas as mensagens, botões e ações sem sobreposição de vozes.
+ *
+ * Padrão moderno Android / Jetpack Compose:
+ * - Sem sintetizador TTS paralelo (evita sobreposição com o TalkBack).
+ * - Sem announceForAccessibility() / TYPE_ANNOUNCEMENT (deprecados no Android 16 / API 36).
+ * - Publica anúncios em estado observável consumido por uma Live Region visível no Compose.
  */
 class GerenciadorAudioVoz(
-    private val context: Context,
+    context: Context,
     private val aoPronto: () -> Unit = {}
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val accessibilityManager =
-        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    private var contadorAnuncios = 0L
+
+    private val _anuncioAtual = mutableStateOf(AnuncioAcessibilidade())
+    val anuncioAtual: State<AnuncioAcessibilidade> = _anuncioAtual
 
     var velocidadeFala: Float = 1.0f
         private set
@@ -42,6 +53,10 @@ class GerenciadorAudioVoz(
     private val somPedraDomino: Int
     private val somEmbaralharDomino: Int
     private val somBaterMesa: Int
+    private val somTiro: Int
+    private val somExplosao: Int
+    private val somHelicoptero: Int
+    private val somMoeda: Int
 
     init {
         val sfxAttributes = AudioAttributes.Builder()
@@ -65,6 +80,10 @@ class GerenciadorAudioVoz(
         somPedraDomino = soundPool.load(context, R.raw.pedra_domino, 1)
         somEmbaralharDomino = soundPool.load(context, R.raw.embaralhar_domino, 1)
         somBaterMesa = soundPool.load(context, R.raw.bater_mesa, 1)
+        somTiro = soundPool.load(context, R.raw.tiro, 1)
+        somExplosao = soundPool.load(context, R.raw.explosao, 1)
+        somHelicoptero = soundPool.load(context, R.raw.helicoptero, 1)
+        somMoeda = soundPool.load(context, R.raw.moeda, 1)
 
         // Inicialização imediata sem bloqueio de carregamento de motor TTS
         mainHandler.post {
@@ -73,37 +92,24 @@ class GerenciadorAudioVoz(
     }
 
     /**
-     * Envia o texto como um anúncio de acessibilidade para o leitor de telas
-     * nativo do sistema (ex: TalkBack), usando a voz e velocidade oficiais configuradas pelo usuário.
+     * Publica o texto na Live Region do Jetpack Compose para que o leitor de telas
+     * nativo (TalkBack) anuncie usando a voz e velocidade configuradas pelo usuário.
      */
     fun falar(texto: String, interromper: Boolean = true, comoCrianca: Boolean = false) {
-        if (texto.isBlank()) return
+        val limpo = texto.trim()
+        if (limpo.isEmpty()) return
         mainHandler.post {
-            try {
-                if (interromper) {
-                    accessibilityManager?.interrupt()
-                }
-                val activity = context as? Activity
-                val decorView = activity?.window?.decorView ?: activity?.findViewById<View>(android.R.id.content)
-                if (decorView != null) {
-                    decorView.announceForAccessibility(texto)
-                } else if (accessibilityManager?.isEnabled == true) {
-                    @Suppress("DEPRECATION")
-                    val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT).apply {
-                        this.text.add(texto)
-                        this.packageName = context.packageName
-                        this.className = javaClass.name
-                    }
-                    accessibilityManager.sendAccessibilityEvent(event)
-                }
-            } catch (_: Exception) {
-                // Tratamento silencioso caso o serviço de acessibilidade esteja indisponível
-            }
+            contadorAnuncios++
+            _anuncioAtual.value = AnuncioAcessibilidade(
+                id = contadorAnuncios,
+                texto = limpo,
+                urgente = interromper
+            )
         }
     }
 
     /**
-     * Anuncia mensagem pelo leitor de tela do sistema.
+     * Anuncia mensagem pela Live Region nativa do leitor de tela do sistema.
      */
     fun falarComoLuna(texto: String, interromper: Boolean = true) {
         falar(texto, interromper = interromper, comoCrianca = false)
@@ -184,8 +190,27 @@ class GerenciadorAudioVoz(
         soundPool.play(somBaterMesa, 1f, 1f, 1, 0, 1f)
     }
 
+    fun tocarTiro() {
+        soundPool.play(somTiro, 1f, 1f, 1, 0, 1f)
+    }
+
+    fun tocarExplosao() {
+        soundPool.play(somExplosao, 1f, 1f, 1, 0, 1f)
+    }
+
+    fun tocarHelicoptero() {
+        soundPool.play(somHelicoptero, 0.9f, 0.9f, 1, 0, 1f)
+    }
+
+    fun tocarMoeda() {
+        soundPool.play(somMoeda, 1f, 1f, 1, 0, 1f)
+    }
+
     fun alternarVelocidadeFala(): String {
-        falar("A velocidade e a voz são ajustadas diretamente nas configurações do seu leitor de tela (TalkBack).", interromper = true)
+        falar(
+            "A velocidade e a voz são ajustadas diretamente nas configurações do seu leitor de tela (TalkBack).",
+            interromper = true
+        )
         return "controlada pelo leitor do sistema"
     }
 

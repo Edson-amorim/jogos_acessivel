@@ -1,4 +1,4 @@
-"""
+r"""
 Academia Python da Luna - Jogo Educativo Acessível (Versão Modular PC / Console)
 Baseado em todos os códigos da pasta C:\edson_python.
 Para Android, instale o aplicativo C:\jogos_acessivels\AcademiaPythonLuna.apk!
