@@ -74,7 +74,8 @@ enum class TelaJogo {
     ACADEMIA_PYTHON,
     YUGIOH_LUNA,
     BLUETOOTH_SALA,
-    GUERRA_CRIME
+    GUERRA_CRIME,
+    FAZENDA_GADO
 }
 
 data class OpcaoMenu(val id: Int, val titulo: String, val fala: String)
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private val estadoAcademiaPython = EstadoAcademiaPython()
     private val estadoYugiohLuna = EstadoYugiohLuna()
     private val estadoGuerraCrime = EstadoGuerraCrime()
+    private val estadoFazendaGado = EstadoFazendaGado()
     private val motorLuna = MotorLunaBayesMonteCarlo()
     private val redeNeuralTruco = RedeNeuralTrucoLuna()
 
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
     private var parceiroSelecionado by mutableStateOf<String?>(null)
     private var vitoriasJogador by mutableIntStateOf(0)
     private var vitoriasTrucoJogador by mutableIntStateOf(0)
+    private var vitoriasFazendaJogador by mutableIntStateOf(0)
     private val nivelAtual = 4
     private val historicoAdversarios = mutableListOf<String>()
 
@@ -144,24 +147,29 @@ class MainActivity : ComponentActivity() {
             "Opção 5: Jogar Guerra Estratégica: Rei do Crime. Comece com 10 soldados, 1 helicóptero, 1 tanque e armas. Conquiste cidades para ser o Rei do Crime!"
         ),
         OpcaoMenu(
+            11,
+            "6 - Fazenda Gado de Corte Acessível (Rebanho, Pasto e Bluetooth)",
+            "Opção 6: Simulador de Fazenda de Gado de Corte Acessível. Crie gado Nelore, Angus e Cruzamento F1, gerencie pastagens, vacinação, confinamento, venda por arroba e jogue via Bluetooth!"
+        ),
+        OpcaoMenu(
             5,
-            "6 - Informar / Alterar Nome do Jogador",
-            "Opção 6: Informar ou alterar o nome do jogador"
+            "7 - Informar / Alterar Nome do Jogador",
+            "Opção 7: Informar ou alterar o nome do jogador"
         ),
         OpcaoMenu(
             6,
-            "7 - Ajuda e Comandos (Dominó, Truco, Python, Yu-Gi-Oh e Guerra)",
-            "Opção 7: Ajuda e instruções de uso dos jogos"
+            "8 - Ajuda e Comandos (Todos os Jogos)",
+            "Opção 8: Ajuda e instruções de uso dos jogos"
         ),
         OpcaoMenu(
             8,
-            "8 - Jogar via Bluetooth (Dominó, Truco, Python, Yu-Gi-Oh e Guerra)",
-            "Opção 8: Duelo via Bluetooth entre 2 celulares pareados. Escolha Dominó, Truco, Python, Yu-Gi-Oh ou Guerra do Crime!"
+            "9 - Jogar via Bluetooth (Dominó, Truco, Python, Yu-Gi-Oh, Guerra e Fazenda)",
+            "Opção 9: Duelo via Bluetooth entre 2 celulares pareados. Escolha Dominó, Truco, Python, Yu-Gi-Oh, Guerra do Crime ou Fazenda Gado de Corte!"
         ),
         OpcaoMenu(
             7,
-            "9 - Sair do Aplicativo",
-            "Opção 9: Sair do aplicativo"
+            "0 - Sair do Aplicativo",
+            "Opção 0: Sair do aplicativo"
         )
     )
 
@@ -201,6 +209,7 @@ class MainActivity : ComponentActivity() {
         estadoYugiohLuna.torneiosVencidosYugioh = banco.obterTotalTorneiosYugioh(nomeUsuario)
         vitoriasJogador = banco.obterTotalVitorias("DOMINO", nomeUsuario)
         vitoriasTrucoJogador = banco.obterTotalVitorias("TRUCO", nomeUsuario)
+        vitoriasFazendaJogador = banco.obterTotalVitorias("FAZENDA_GADO", nomeUsuario)
         audioVoz = GerenciadorAudioVoz(this) {
             if (telaAtual == TelaJogo.INFORMAR_NOME) {
                 audioVoz.falar(
@@ -228,6 +237,7 @@ class MainActivity : ComponentActivity() {
                     TelaJogo.YUGIOH_LUNA -> "Yu-Gi-Oh! Duelo Acessível"
                     TelaJogo.BLUETOOTH_SALA -> "Sala Multijogador Bluetooth"
                     TelaJogo.GUERRA_CRIME -> "Guerra Estratégica: Rei do Crime"
+                    TelaJogo.FAZENDA_GADO -> "Fazenda de Gado de Corte Acessível"
                 }
 
                 Surface(
@@ -297,6 +307,33 @@ class MainActivity : ComponentActivity() {
                                         gerenciadorBt = gerenciadorBt,
                                         nomeJogador = nomeUsuario,
                                         aoVoltarMenu = {
+                                            gerenciadorBt.aoReceberComando = { cmd -> processarComandoBluetoothUniversal(cmd) }
+                                            telaAtual = TelaJogo.SELECAO_JOGO
+                                            anunciarSelecaoJogo()
+                                        }
+                                    )
+                                    TelaJogo.FAZENDA_GADO -> TelaFazendaGado(
+                                        estadoFazenda = estadoFazendaGado,
+                                        audioVoz = audioVoz,
+                                        gerenciadorBt = gerenciadorBt,
+                                        nomeJogador = nomeUsuario,
+                                        aoAbrirSalaBluetooth = {
+                                            gerenciadorBt.aoReceberComando = { cmd -> processarComandoBluetoothUniversal(cmd) }
+                                            abrirTelaBluetoothUniversal(JogoBluetooth.FAZENDA_GADO)
+                                        },
+                                        aoRegistrarVitoria = { modo ->
+                                            val bancoAtual = BancoDadosJogosLuna.obterInstancia(this@MainActivity)
+                                            bancoAtual.salvarVitoria(
+                                                jogo = "FAZENDA_GADO",
+                                                nomeJogador = nomeUsuario,
+                                                modoJogo = modo,
+                                                tipoVitoria = "PECUARISTA_CAMPEAO",
+                                                oponente = estadoFazendaGado.nomeAmigoBt ?: "MERCADO"
+                                            )
+                                            vitoriasFazendaJogador = bancoAtual.obterTotalVitorias("FAZENDA_GADO", nomeUsuario)
+                                        },
+                                        aoVoltarMenu = {
+                                            gerenciadorBt.aoReceberComando = { cmd -> processarComandoBluetoothUniversal(cmd) }
                                             telaAtual = TelaJogo.SELECAO_JOGO
                                             anunciarSelecaoJogo()
                                         }
@@ -367,6 +404,7 @@ class MainActivity : ComponentActivity() {
         estadoYugiohLuna.torneiosVencidosYugioh = banco.obterTotalTorneiosYugioh(limpo)
         vitoriasJogador = banco.obterTotalVitorias("DOMINO", limpo)
         vitoriasTrucoJogador = banco.obterTotalVitorias("TRUCO", limpo)
+        vitoriasFazendaJogador = banco.obterTotalVitorias("FAZENDA_GADO", limpo)
         audioVoz.tocarConfirmar()
         telaAtual = telaRetornoAposNome
         if (telaAtual == TelaJogo.YUGIOH_LUNA) {
@@ -417,7 +455,7 @@ class MainActivity : ComponentActivity() {
     private fun anunciarSelecaoJogo() {
         val op = opcoesSelecaoJogo[indiceSelecaoJogo]
         audioVoz.falar(
-            "Jogos da Luna. Jogador: $nomeUsuario. Escolha o jogo: Dominó, Truco Paulista, Academia Python ou Yu-Gi-Oh! Duelo Acessível. ${op.fala}",
+            "Jogos da Luna. Jogador: $nomeUsuario. Escolha o jogo: Dominó, Truco Paulista, Academia Python, Yu-Gi-Oh!, Guerra Estratégica ou Fazenda Gado de Corte Acessível. ${op.fala}",
             interromper = true
         )
     }
@@ -482,6 +520,14 @@ class MainActivity : ComponentActivity() {
                 audioVoz.tocarHelicoptero()
                 audioVoz.falar(
                     "Guerra Estratégica: Rei do Crime! Bem-vindo, Comandante $nomeUsuario. Você começa no Quartel-General com 10 soldados, 1 helicóptero, 1 tanque e armas. Conquiste as cidades para ser o Rei do Crime!",
+                    interromper = true
+                )
+            }
+            11 -> {
+                telaAtual = TelaJogo.FAZENDA_GADO
+                audioVoz.tocarMugidoGado()
+                audioVoz.falar(
+                    estadoFazendaGado.gerarResumoAcessivel(nomeUsuario),
                     interromper = true
                 )
             }
@@ -558,6 +604,14 @@ class MainActivity : ComponentActivity() {
                 audioVoz.tocarHelicoptero()
                 audioVoz.falar("Modo Guerra Estratégica: Rei do Crime iniciado via Bluetooth! Una forças em aliança militar ou traia seu parceiro para tomar o poder supremo!", interromper = true)
             }
+            JogoBluetooth.FAZENDA_GADO -> {
+                estadoFazendaGado.conectadoBluetooth = true
+                estadoFazendaGado.nomeAmigoBt = gerenciadorBt.nomeDispositivoConectado ?: "Vizinho"
+                telaAtual = TelaJogo.FAZENDA_GADO
+                audioVoz.tocarMugidoGado()
+                gerenciadorBt.enviarComando(estadoFazendaGado.gerarComandoSyncStatus(nomeUsuario))
+                audioVoz.falar("Fazenda Gado de Corte via Bluetooth iniciada com ${estadoFazendaGado.nomeAmigoBt}! Negocie lotes na Feira Bluetooth ou dispute o Desafio da Safra de 150 arrobas.", interromper = true)
+            }
         }
     }
 
@@ -578,6 +632,12 @@ class MainActivity : ComponentActivity() {
                     gerenciadorBt.jogoSelecionado = j
                     iniciarJogoPorBluetooth(j)
                 } catch (_: Exception) {}
+            }
+            cmd.startsWith("FAZENDA_") -> {
+                val retorno = estadoFazendaGado.processarComandoBluetooth(cmd)
+                if (retorno.isNotBlank()) {
+                    audioVoz.falar(retorno, interromper = true)
+                }
             }
             cmd.startsWith("DOM_START:") -> {
                 val partes = cmd.removePrefix("DOM_START:").split(":")
@@ -2009,17 +2069,34 @@ class MainActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_3 -> { confirmarSelecaoJogo(3); return true }
                     KeyEvent.KEYCODE_4 -> { confirmarSelecaoJogo(4); return true }
                     KeyEvent.KEYCODE_5 -> { confirmarSelecaoJogo(10); return true }
-                    KeyEvent.KEYCODE_6 -> { confirmarSelecaoJogo(5); return true }
-                    KeyEvent.KEYCODE_7 -> { confirmarSelecaoJogo(6); return true }
-                    KeyEvent.KEYCODE_8 -> { confirmarSelecaoJogo(8); return true }
-                    KeyEvent.KEYCODE_9 -> { confirmarSelecaoJogo(7); return true }
+                    KeyEvent.KEYCODE_6 -> { confirmarSelecaoJogo(11); return true }
+                    KeyEvent.KEYCODE_7 -> { confirmarSelecaoJogo(5); return true }
+                    KeyEvent.KEYCODE_8 -> { confirmarSelecaoJogo(6); return true }
+                    KeyEvent.KEYCODE_9 -> { confirmarSelecaoJogo(8); return true }
+                    KeyEvent.KEYCODE_0 -> { confirmarSelecaoJogo(7); return true }
                 }
             }
             TelaJogo.GUERRA_CRIME -> {
                 if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK) {
+                    gerenciadorBt.aoReceberComando = { cmd -> processarComandoBluetoothUniversal(cmd) }
                     telaAtual = TelaJogo.SELECAO_JOGO
                     anunciarSelecaoJogo()
                     return true
+                }
+            }
+            TelaJogo.FAZENDA_GADO -> {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> {
+                        gerenciadorBt.aoReceberComando = { cmd -> processarComandoBluetoothUniversal(cmd) }
+                        telaAtual = TelaJogo.SELECAO_JOGO
+                        anunciarSelecaoJogo()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_O -> {
+                        audioVoz.tocarNavegar()
+                        audioVoz.falar(estadoFazendaGado.gerarResumoAcessivel(nomeUsuario), interromper = true)
+                        return true
+                    }
                 }
             }
             TelaJogo.YUGIOH_LUNA -> {
@@ -2291,7 +2368,7 @@ class MainActivity : ComponentActivity() {
             )
 
             Text(
-                text = "Jogador: $nomeUsuario  |  Dominó: $vitoriasJogador  |  Truco: $vitoriasTrucoJogador  |  Yu-Gi-Oh!: ${estadoYugiohLuna.vitoriasYugioh} (🏆 ${estadoYugiohLuna.torneiosVencidosYugioh})",
+                text = "Jogador: $nomeUsuario  |  Dominó: $vitoriasJogador  |  Truco: $vitoriasTrucoJogador  |  Yu-Gi-Oh!: ${estadoYugiohLuna.vitoriasYugioh}  |  Fazenda: $vitoriasFazendaJogador",
                 color = CorTextoClaro,
                 fontSize = 15.sp,
                 textAlign = TextAlign.Center
@@ -2312,6 +2389,7 @@ class MainActivity : ComponentActivity() {
                     3 -> Color(0xFF6D28D9) // Roxo python
                     4 -> Color(0xFFB45309) // Dourado escuro Yu-Gi-Oh!
                     10 -> Color(0xFF78350F) // Bronze Militar Guerra Rei do Crime
+                    11 -> Color(0xFF166534) // Verde Campo Fazenda Gado de Corte
                     5 -> Color(0xFF0F766E) // Turquesa informar/alterar nome
                     6 -> Color(0xFF0369A1) // Azul ajuda
                     8 -> Color(0xFF0284C7) // Azul bluetooth
@@ -2530,6 +2608,12 @@ class MainActivity : ComponentActivity() {
                     Text("• Botão PEDIR TRUCO / SEIS / NOVE / DOZE: desafia a Rede Neural da Luna aumentando o valor da mão.", color = CorTextoClaro, fontSize = 15.sp)
                     Text("• Carta Escondida: para jogar virada para baixo (a partir da 2ª queda), dê 2 toques e segure na carta desejada (ou use o botão CARTA COBERTA).", color = CorTextoClaro, fontSize = 15.sp)
                     Text("• Botão OUVIR MESA: anuncia o placar, a carta Vira, a Manilha e as cartas jogadas na queda atual.", color = CorTextoClaro, fontSize = 15.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("3. Como jogar Fazenda Gado de Corte Acessível:", color = CorDestaque, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("• Gerencie lotes de gado Nelore, Angus e Cruzamento F1 nas fases de Cria, Recria, Engorda e Matrizes.", color = CorTextoClaro, fontSize = 15.sp)
+                    Text("• Use pastejo rotacionado entre piquetes, vacine contra clostridioses, vermifugue o rebanho e adapte a nutrição entre Águas e Seca.", color = CorTextoClaro, fontSize = 15.sp)
+                    Text("• Venda lotes prontos a partir de 450 kg no frigorífico pela cotação dinâmica da arroba, ou negocie lotes e dispute o Desafio da Safra via Bluetooth.", color = CorTextoClaro, fontSize = 15.sp)
+                    Text("• Use o botão Ouvir Resumo (ou tecla R/O) a qualquer momento e alterne para Modo Alto Contraste se desejar.", color = CorTextoClaro, fontSize = 15.sp)
                 }
             }
 

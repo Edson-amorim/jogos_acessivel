@@ -11,7 +11,7 @@
 - **Distribuição de binários (`.apk` / `.exe`):** Google Drive do usuário
 - **Idioma obrigatório:** Português do Brasil (`pt-BR`)
 - **Frentes do projeto:**
-  1. **Android principal:** `JogosDaLuna_Android` (Dominó, Truco Paulista, Academia Python, Yu-Gi-Oh!, Guerra Estratégica: Rei do Crime, Sala Bluetooth)
+  1. **Android principal:** `JogosDaLuna_Android` (Dominó, Truco Paulista, Academia Python, Yu-Gi-Oh!, Guerra Estratégica: Rei do Crime, Fazenda Gado de Corte Acessível, Sala Bluetooth)
   2. **Android standalone:** `AcademiaPython_Android`
   3. **Python Desktop / Console:** `menu_principal.py`, `domino.py`, `dominó.py`, `forca.py`, `guerra_crime.py`, `academia_python_luna.py`, `academia_python/modulos/`
   4. **Web:** `index.html`, `domino.html`
@@ -64,7 +64,18 @@
   - Adicionada validação contra quantidades negativas de tropas em `realizarAtaque`.
   - Corrigido componente reutilizável `BotaoAcessivel` em `TelaGuerraCrime.kt`: limpeza de emojis na `contentDescription`, `clearAndSetSemantics {}` no texto interno (sem fala duplicada), `defaultMinSize(minHeight = 58.dp)` (compatível com fontes grandes) e `heading()` nos títulos.
 - **Bluetooth Universal (`TelaBluetoothUniversal.kt`):**
-  - Adicionado `heading()` no título principal sem leitura do emoji decorativo.
+  - Adicionado `heading()` no título principal sem leitura do emoji decorativo e `clearAndSetSemantics {}` nos rótulos internos dos jogos da sala Bluetooth.
+
+### 2.4 Novo Jogo: Fazenda Gado de Corte Acessível (Android + Bluetooth + TDD)
+- Criado **`MotorFazendaGado.kt`** baseado em dados reais da pecuária brasileira (EMBRAPA, SENAR e CEPEA/ESALQ):
+  - Ciclo completo (**Cria, Recria, Engorda e Matrizes**), raças **Nelore, Angus e Cruzamento F1 (Angus x Nelore)**, rendimento de carcaça (52% a 54%) e cálculo comercial da arroba (15 kg de carcaça).
+  - Estações das **Águas** e **Seca**, 3 piquetes com **pastejo rotacionado** (recuperação natural em descanso + reforma/adubação), nutrição (**Pasto + Sal Mineral, Suplemento Proteico-Energético e Confinamento Intensivo**), sanidade (**vacinação contra clostridioses e vermifugação/carrapaticida**), reprodução própria com **Touro Nelore PO ou Angus PO** e cotação dinâmica da arroba (R$ 310 a R$ 410).
+  - Protocolo **Bluetooth** (`FAZENDA_SYNC`, `FAZENDA_OFERTA`, `FAZENDA_OFERTA_ACEITA`, `FAZENDA_OFERTA_RECUSADA`, `FAZENDA_AJUDA_RACAO`, `FAZENDA_DESAFIO_INICIAR`) para comércio de lotes entre fazendas, envio de ração e **Desafio da Safra** (150 arrobas).
+- Criado **`TelaFazendaGado.kt`** com acessibilidade nativa TalkBack + visual inclusivo para videntes e baixa visão:
+  - `heading()`, `isTraversalGroup`, `stateDescription`, `clearAndSetSemantics {}` (zero emojis falados), alvos `>= 50dp`, `key(id)` estável, botão **Ouvir Resumo** (e atalhos de teclado `R`/`O`), alternância entre **Tema Fazenda** e **Modo Alto Contraste** e `PainelVisualFazenda` em Canvas ilustrativo sincronizado com estação, pasto e rebanho.
+- Gerados 3 novos sons `.wav` em `res/raw/` (`mugido_gado.wav`, `sino_leilao.wav`, `chuva_pasto.wav`) e integrados em `GerenciadorAudioVoz.kt`.
+- Integrado em `MainActivity.kt` (opção 6 do menu, `TelaJogo.FAZENDA_GADO`, SQLite `FAZENDA_GADO`), `GerenciadorBluetoothDuelo.kt` (`JogoBluetooth.FAZENDA_GADO`) e `TelaBluetoothUniversal.kt`.
+- **TDD + Release validados:** 14 novos testes unitários em **`MotorFazendaGadoTest.kt`** (total **36/36 testes JUnit passando**), `lintVitalRelease` e `assembleRelease` concluídos com sucesso. APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`.
 
 ---
 

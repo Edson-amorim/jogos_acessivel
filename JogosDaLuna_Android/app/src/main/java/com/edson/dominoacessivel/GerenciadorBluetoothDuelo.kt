@@ -24,7 +24,8 @@ enum class JogoBluetooth(val titulo: String, val icone: String, val descricao: S
     TRUCO("Truco Paulista", "🃏", "Partida de Truco Paulista com tentos e manilhas"),
     PYTHON("Academia Python", "🐍", "Duelo de Conhecimento e Quiz de Programação"),
     YUGIOH("Yu-Gi-Oh! Duelo Acessível", "⚔️", "Duelo com Decks, Monstros e Magias"),
-    GUERRA_CRIME("Guerra Estratégica: Rei do Crime", "🎖️", "Guerra tática, acordos, armas e conquista de cidades")
+    GUERRA_CRIME("Guerra Estratégica: Rei do Crime", "🎖️", "Guerra tática, acordos, armas e conquista de cidades"),
+    FAZENDA_GADO("Fazenda Gado de Corte", "🐂", "Simulador de pecuária de corte com comércio de lotes e Desafio da Safra")
 }
 
 enum class EstadoBluetoothDuelo {

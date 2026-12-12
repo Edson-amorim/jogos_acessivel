@@ -1,0 +1,306 @@
+package com.edson.dominoacessivel
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MotorFazendaGadoTest {
+
+    @Test
+    fun estadoInicialDeveComecarEstruturadoComCaixaPiquetesELoteInicial() {
+        val fazenda = EstadoFazendaGado()
+
+        assertEquals(1, fazenda.mesAtual)
+        assertEquals(1, fazenda.anoAtual)
+        assertTrue("Caixa inicial deve ser positivo", fazenda.dinheiro >= 25_000)
+        assertEquals(3, fazenda.piquetes.size)
+        assertTrue("Deve iniciar com pelo menos 1 lote de gado", fazenda.lotes.isNotEmpty())
+        assertTrue("Cotação inicial da arroba deve refletir o mercado brasileiro", fazenda.precoArroba in 310..410)
+    }
+
+    @Test
+    fun calculoDeArrobasDeveUsarPesoVivoERendimentoDeCarcacaPor15Kg() {
+        val lote = LoteGado(
+            id = 1,
+            nome = "Lote Teste",
+            raca = RacaBovina.ANGUS, // rendimento 54%
+            fase = FaseProducao.ENGORDA,
+            cabecas = 10,
+            pesoMedioKg = 500.0,
+            saude = 100,
+            vacinadoClostridiose = true,
+            vermifugado = true,
+            nutricao = NivelNutricao.CONFINAMENTO,
+            piqueteId = 1
+        )
+
+        // 500 kg * 0.54 = 270 kg de carcaça / 15 = 18.0 arrobas por cabeça
+        assertEquals(18.0, lote.arrobasPorCabeca(), 0.01)
+        assertEquals(180.0, lote.arrobasTotais(), 0.01)
+        assertTrue("Boi de 500 kg deve estar pronto para abate", lote.prontoParaAbate())
+    }
+
+    @Test
+    fun comprarLoteDeBezerrosDeveDescontarCaixaEAdicionarNaSnapshotStateList() {
+        val fazenda = EstadoFazendaGado()
+        val dinheiroAntes = fazenda.dinheiro
+        val lotesAntes = fazenda.lotes.size
+
+        val (ok, msg) = fazenda.comprarGado(
+            raca = RacaBovina.NELORE,
+            fase = FaseProducao.CRIA,
+            quantidade = 4,
+            piqueteId = 2
+        )
+
+        assertTrue(msg, ok)
+        assertTrue(fazenda.dinheiro < dinheiroAntes)
+        assertEquals(lotesAntes + 1, fazenda.lotes.size)
+        val novoLote = fazenda.lotes.last()
+        assertEquals(4, novoLote.cabecas)
+        assertEquals(RacaBovina.NELORE, novoLote.raca)
+        assertEquals(2, novoLote.piqueteId)
+    }
+
+    @Test
+    fun comprarGadoComQuantidadeInvalidaOuSemSaldoDeveFalhar() {
+        val fazenda = EstadoFazendaGado()
+
+        val (okZero, _) = fazenda.comprarGado(RacaBovina.NELORE, FaseProducao.CRIA, 0, 1)
+        assertFalse(okZero)
+
+        val (okNeg, _) = fazenda.comprarGado(RacaBovina.NELORE, FaseProducao.CRIA, -3, 1)
+        assertFalse(okNeg)
+
+        fazenda.dinheiro = 100
+        val (okSemSaldo, msg) = fazenda.comprarGado(RacaBovina.ANGUS, FaseProducao.ENGORDA, 5, 1)
+        assertFalse(okSemSaldo)
+        assertTrue(msg.contains("insuficiente", ignoreCase = true))
+    }
+
+    @Test
+    fun vacinarEVermifugarLoteDeveSubstituirInstanciaParaAtualizarCompose() {
+        val fazenda = EstadoFazendaGado()
+        val idLote = fazenda.lotes.first().id
+        val idx = fazenda.lotes.indexOfFirst { it.id == idLote }
+        fazenda.lotes[idx] = fazenda.lotes[idx].copy(
+            vacinadoClostridiose = false,
+            vermifugado = false,
+            saude = 70
+        )
+        val antes = fazenda.lotes[idx]
+
+        val (okVac, _) = fazenda.vacinarLote(idLote)
+        assertTrue(okVac)
+        val depoisVac = fazenda.lotes.first { it.id == idLote }
+        assertTrue(depoisVac.vacinadoClostridiose)
+        assertNotSame(antes, depoisVac)
+
+        val (okVerm, _) = fazenda.vermifugarLote(idLote)
+        assertTrue(okVerm)
+        val depoisVerm = fazenda.lotes.first { it.id == idLote }
+        assertTrue(depoisVerm.vermifugado)
+        assertTrue(depoisVerm.saude > 70)
+        assertNotSame(depoisVac, depoisVerm)
+    }
+
+    @Test
+    fun vendaNoFrigorificoDevePagarPorArrobaComAgioDaRacaEAtualizarArrobasVendidas() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.lotes.clear()
+        fazenda.precoArroba = 350
+        fazenda.lotes.add(
+            LoteGado(
+                id = 99,
+                nome = "Lote Angus Premium",
+                raca = RacaBovina.ANGUS, // rendimento 54%, ágio +15%
+                fase = FaseProducao.ENGORDA,
+                cabecas = 5,
+                pesoMedioKg = 500.0, // 18 @ por cabeça = 90 @ totais
+                saude = 100,
+                vacinadoClostridiose = true,
+                vermifugado = true,
+                nutricao = NivelNutricao.CONFINAMENTO,
+                piqueteId = 1
+            )
+        )
+        val caixaAntes = fazenda.dinheiro
+
+        val (ok, msg) = fazenda.venderLoteFrigorifico(99)
+
+        assertTrue(msg, ok)
+        assertTrue("Lote vendido deve sair da lista", fazenda.lotes.none { it.id == 99 })
+        assertEquals(90.0, fazenda.arrobasVendidasTotal, 0.01)
+        // 90 @ * R$ 350 * 1.15 (ágio Angus) = R$ 36.225 (ou mais com bônus acabamento)
+        assertTrue("Receita deve incluir ágio da raça Angus", fazenda.dinheiro >= caixaAntes + 36_225)
+    }
+
+    @Test
+    fun vendaNoFrigorificoDeveRecusarLoteAbaixoDoPesoMinimoDeAbate() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.lotes.clear()
+        fazenda.lotes.add(
+            LoteGado(
+                id = 50,
+                nome = "Bezerros Novos",
+                raca = RacaBovina.NELORE,
+                fase = FaseProducao.CRIA,
+                cabecas = 5,
+                pesoMedioKg = 200.0,
+                saude = 95,
+                vacinadoClostridiose = true,
+                vermifugado = true,
+                nutricao = NivelNutricao.PASTO_SAL_MINERAL,
+                piqueteId = 1
+            )
+        )
+
+        val (ok, msg) = fazenda.venderLoteFrigorifico(50)
+
+        assertFalse(ok)
+        assertTrue(msg.contains("450", ignoreCase = true) || msg.contains("peso", ignoreCase = true))
+        assertEquals(1, fazenda.lotes.size)
+    }
+
+    @Test
+    fun avancarMesDeveEngordarLoteSaudavelEDegradarPastoEmUsoEnquantoRecuperaPastoEmDescanso() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.mesAtual = 1 // Janeiro = Águas
+        val loteInicial = fazenda.lotes.first()
+        val pesoAntes = loteInicial.pesoMedioKg
+        val piqueteUsoAntes = fazenda.piquetes.first { it.id == loteInicial.piqueteId }.qualidadeCapim
+        // Coloca piquete 3 parcialmente desgastado e sem gado para testar descanso rotacionado
+        val idxP3 = fazenda.piquetes.indexOfFirst { it.id == 3 }
+        fazenda.piquetes[idxP3] = fazenda.piquetes[idxP3].copy(qualidadeCapim = 60)
+
+        val relatorio = fazenda.avancarMes(sortearEventoAleatorio = false)
+
+        assertTrue(relatorio.isNotBlank())
+        assertEquals(2, fazenda.mesAtual)
+        val loteDepois = fazenda.lotes.first { it.id == loteInicial.id }
+        assertTrue("Gado saudável nas águas deve ganhar peso", loteDepois.pesoMedioKg > pesoAntes)
+        val piqueteUsoDepois = fazenda.piquetes.first { it.id == loteInicial.piqueteId }.qualidadeCapim
+        val piqueteDescansoDepois = fazenda.piquetes.first { it.id == 3 }.qualidadeCapim
+        assertTrue("Piquete em uso deve consumir capim", piqueteUsoDepois <= piqueteUsoAntes)
+        assertTrue("Piquete em descanso deve recuperar capim", piqueteDescansoDepois > 60)
+    }
+
+    @Test
+    fun confinamentoDeveExigirEstruturaConstruidaEEngordarMaisRapidoQuePasto() {
+        val fazenda = EstadoFazendaGado()
+        val idLote = fazenda.lotes.first().id
+
+        val (okSemEstrutura, _) = fazenda.alterarNutricaoLote(idLote, NivelNutricao.CONFINAMENTO)
+        assertFalse("Não deve permitir confinar sem construir estrutura", okSemEstrutura)
+
+        fazenda.dinheiro = 50_000
+        val (okConstruir, _) = fazenda.construirConfinamento()
+        assertTrue(okConstruir)
+        assertTrue(fazenda.possuiConfinamento)
+
+        val (okComEstrutura, _) = fazenda.alterarNutricaoLote(idLote, NivelNutricao.CONFINAMENTO)
+        assertTrue(okComEstrutura)
+        assertEquals(NivelNutricao.CONFINAMENTO, fazenda.lotes.first { it.id == idLote }.nutricao)
+    }
+
+    @Test
+    fun matrizesComTouroAngusDevemProduzirBezerrosCruzamentoIndustrialF1() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.dinheiro = 80_000
+        fazenda.lotes.clear()
+        val (okMat, _) = fazenda.comprarGado(RacaBovina.NELORE, FaseProducao.MATRIZES, 6, 1)
+        assertTrue(okMat)
+        val (okTouro, _) = fazenda.comprarTouroReprodutor(RacaBovina.ANGUS)
+        assertTrue(okTouro)
+        assertEquals(RacaBovina.ANGUS, fazenda.touroReprodutor)
+
+        // Simula ciclos até ocorrer parição (a cada 3 meses de ciclo acelerado no simulador)
+        fazenda.mesesGestacaoAcumulados = 2
+        val lotesAntes = fazenda.lotes.size
+        fazenda.avancarMes(sortearEventoAleatorio = false)
+
+        val loteBezerros = fazenda.lotes.firstOrNull { it.fase == FaseProducao.CRIA }
+        assertTrue("Deve nascer novo lote de bezerros", fazenda.lotes.size > lotesAntes && loteBezerros != null)
+        assertEquals(
+            "Touro Angus em matrizes Nelore deve gerar bezerros F1 Angus x Nelore",
+            RacaBovina.CRUZAMENTO_F1,
+            loteBezerros?.raca
+        )
+    }
+
+    @Test
+    fun protocoloBluetoothDeveCriarReceberEAceitarOfertaDeVendaEntreFazendas() {
+        val fazendaVendedor = EstadoFazendaGado()
+        val fazendaComprador = EstadoFazendaGado()
+        fazendaComprador.dinheiro = 60_000
+
+        val loteVenda = fazendaVendedor.lotes.first()
+        val precoProposto = 18_000
+
+        val comandoOferta = fazendaVendedor.gerarComandoOfertaBluetooth(
+            nomeVendedor = "Edson",
+            loteId = loteVenda.id,
+            precoTotal = precoProposto
+        )
+        assertTrue(comandoOferta != null && comandoOferta.startsWith("FAZENDA_OFERTA:"))
+
+        // Comprador recebe a oferta via Bluetooth
+        val ofertaRecebida = fazendaComprador.processarComandoBluetooth(comandoOferta!!)
+        assertTrue(ofertaRecebida.contains("Edson"))
+        assertTrue(fazendaComprador.ofertaRecebidaBt != null)
+        assertEquals(precoProposto, fazendaComprador.ofertaRecebidaBt?.precoTotal)
+
+        // Comprador aceita a oferta
+        val caixaCompradorAntes = fazendaComprador.dinheiro
+        val lotesCompradorAntes = fazendaComprador.lotes.size
+        val (okAceite, cmdConfirmacao) = fazendaComprador.aceitarOfertaBluetooth()
+        assertTrue(okAceite)
+        assertTrue(cmdConfirmacao.startsWith("FAZENDA_OFERTA_ACEITA:"))
+        assertEquals(caixaCompradorAntes - precoProposto, fazendaComprador.dinheiro)
+        assertEquals(lotesCompradorAntes + 1, fazendaComprador.lotes.size)
+
+        // Vendedor recebe a confirmação e liquida o lote e recebe o dinheiro
+        val caixaVendedorAntes = fazendaVendedor.dinheiro
+        fazendaVendedor.processarComandoBluetooth(cmdConfirmacao)
+        assertEquals(caixaVendedorAntes + precoProposto, fazendaVendedor.dinheiro)
+        assertTrue(fazendaVendedor.lotes.none { it.id == loteVenda.id })
+    }
+
+    @Test
+    fun protocoloBluetoothDeveSincronizarPlacarDoDesafioDaSafra() {
+        val fazenda = EstadoFazendaGado()
+        val comando = fazenda.gerarComandoSyncStatus("Luna")
+        assertTrue(comando.startsWith("FAZENDA_SYNC:"))
+
+        val fazendaAmiga = EstadoFazendaGado()
+        fazendaAmiga.processarComandoBluetooth(comando)
+
+        assertEquals("Luna", fazendaAmiga.placarAmigoBt?.nomeFazendeiro)
+        assertEquals(fazenda.arrobasVendidasTotal, fazendaAmiga.placarAmigoBt?.arrobasVendidas ?: -1.0, 0.01)
+        assertEquals(fazenda.calcularPatrimonioTotal(), fazendaAmiga.placarAmigoBt?.patrimonioTotal)
+    }
+
+    @Test
+    fun resumoAcessivelDaFazendaDeveSerClaroSemEmojisEComDadosEssenciais() {
+        val fazenda = EstadoFazendaGado()
+        val resumo = fazenda.gerarResumoAcessivel("Edson")
+
+        assertTrue(resumo.contains("Edson"))
+        assertTrue(resumo.contains("arroba", ignoreCase = true))
+        assertTrue(resumo.contains("cabeça", ignoreCase = true))
+        // Garante ausência de emojis surrogates que poluem o TalkBack
+        assertFalse(resumo.contains(Regex("[\\uD83C-\\uDBFF\\uDC00-\\uDFFF\\u2600-\\u27BF]")))
+    }
+
+    @Test
+    fun atingirMetaDeArrobasOuPatrimonioDeveRegistrarVitoriaDaFazenda() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.arrobasVendidasTotal = 250.0
+        fazenda.verificarCondicaoFimDeJogo()
+
+        assertTrue(fazenda.vitoriaFazenda)
+        assertFalse(fazenda.derrotaFazenda)
+    }
+}
