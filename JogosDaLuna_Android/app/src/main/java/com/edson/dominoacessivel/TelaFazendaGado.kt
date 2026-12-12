@@ -58,6 +58,7 @@ enum class SubTelaFazenda(val titulo: String) {
     REBANHO("Rebanho e Manejo"),
     PIQUETES("Piquetes e Pastagem"),
     LEILAO_COMPRAS("Leilão e Infraestrutura"),
+    CONQUISTAS_EXPANSAO("Nível, Caminhões e Fazendas"),
     BLUETOOTH_FEIRA("Feira e Desafio Bluetooth"),
     RELATORIO_AJUDA("Relatório e Guia Pecuário"),
     FIM_JOGO("Resultado da Fazenda")
@@ -176,8 +177,8 @@ fun TelaFazendaGado(
         }
     }
 
-    LaunchedEffect(estadoFazenda.vitoriaFazenda) {
-        if (estadoFazenda.vitoriaFazenda) {
+    LaunchedEffect(estadoFazenda.exibirTelaVitoria) {
+        if (estadoFazenda.exibirTelaVitoria) {
             subTela = SubTelaFazenda.FIM_JOGO
             audioVoz.tocarCampeao()
             if (!vitoriaJaRegistrada) {
@@ -185,7 +186,7 @@ fun TelaFazendaGado(
                 val modo = if (estadoFazenda.conectadoBluetooth) "BLUETOOTH" else "SOLO"
                 aoRegistrarVitoria(modo)
             }
-            val msg = "Parabéns, $nomeJogador! Você alcançou o título de Pecuarista Campeão com ${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} arrobas vendidas e patrimônio de ${estadoFazenda.calcularPatrimonioTotal()} reais!"
+            val msg = "Parabéns, $nomeJogador! Você alcançou o título de Pecuarista Campeão com ${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} arrobas vendidas e patrimônio de ${estadoFazenda.calcularPatrimonioTotal()} reais! Você pode continuar jogando para conquistar todos os caminhões e fazendas."
             mensagemFeedback = msg
             audioVoz.falar(msg, interromper = true)
         }
@@ -298,7 +299,9 @@ fun TelaFazendaGado(
         }
 
         // Painel de indicadores principais consolidado para leitura limpa
-        val resumoIndicadores = "Caixa: ${estadoFazenda.dinheiro} reais. " +
+        val resumoIndicadores = "Nível ${estadoFazenda.nivelPecuarista}, ${estadoFazenda.tituloNivelAtual()}, ${estadoFazenda.experienciaXp} de ${estadoFazenda.xpNecessarioProximoNivel()} pontos de experiência. " +
+            "${estadoFazenda.fazendasConquistadas.size} fazenda(s) e ${estadoFazenda.caminhoesComprados.size} caminhão(ões). " +
+            "Caixa: ${estadoFazenda.dinheiro} reais. " +
             "Patrimônio: ${estadoFazenda.calcularPatrimonioTotal()} reais. " +
             "Arroba do boi gordo: ${estadoFazenda.precoArroba} reais. " +
             "Rebanho: ${estadoFazenda.totalCabecas()} cabeças em ${estadoFazenda.lotes.size} lotes. " +
@@ -327,6 +330,31 @@ fun TelaFazendaGado(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
+                        text = "Nível ${estadoFazenda.nivelPecuarista}: ${estadoFazenda.tituloNivelAtual()}",
+                        color = paleta.titulo,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "XP: ${estadoFazenda.experienciaXp}/${estadoFazenda.xpNecessarioProximoNivel()}",
+                        color = paleta.textoSecundario,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { estadoFazenda.progressoNivelFracao() },
+                    color = paleta.titulo,
+                    trackColor = Color(0xFF1F2937),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
                         text = "Caixa: R$ ${estadoFazenda.dinheiro}",
                         color = paleta.titulo,
                         fontSize = 16.sp,
@@ -344,19 +372,20 @@ fun TelaFazendaGado(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Rebanho: ${estadoFazenda.totalCabecas()} cabeças (${estadoFazenda.lotes.size} lotes)",
+                        text = "Rebanho: ${estadoFazenda.totalCabecas()} cab. (${estadoFazenda.lotes.size} lotes)",
                         color = paleta.textoPrincipal,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Ração: ${estadoFazenda.estoqueRacao} un.",
+                        text = "Fazendas: ${estadoFazenda.fazendasConquistadas.size}/4 | Caminhões: ${estadoFazenda.caminhoesComprados.size}/3",
                         color = paleta.textoSecundario,
-                        fontSize = 14.sp
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(
-                    text = "Patrimônio: R$ ${estadoFazenda.calcularPatrimonioTotal()} | Meta: R$ 250.000 ou 250 @ (${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} @)",
+                    text = "Patrimônio: R$ ${estadoFazenda.calcularPatrimonioTotal()} | Ração: ${estadoFazenda.estoqueRacao} un. | Vendidas: ${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} @",
                     color = paleta.textoSecundario,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -482,10 +511,25 @@ fun TelaFazendaGado(
                 )
 
                 BotaoFazendaAcessivel(
+                    titulo = "4. Caminhões Boiadeiros e Novas Fazendas (Nível ${estadoFazenda.nivelPecuarista})",
+                    descricao = "Suba de nível e junte dinheiro para comprar caminhões boiadeiros e conquistar novas fazendas pelo Brasil.",
+                    corFundo = Color(0xFF6D28D9),
+                    corBorda = paleta.titulo,
+                    onClick = {
+                        audioVoz.tocarNavegar()
+                        subTela = SubTelaFazenda.CONQUISTAS_EXPANSAO
+                        audioVoz.falar(
+                            "Área de Caminhões Boiadeiros e Expansão de Fazendas. Você está no Nível ${estadoFazenda.nivelPecuarista} (${estadoFazenda.tituloNivelAtual()}) com ${estadoFazenda.experienciaXp} pontos de experiência, ${estadoFazenda.caminhoesComprados.size} caminhão(ões) e ${estadoFazenda.fazendasConquistadas.size} fazenda(s).",
+                            interromper = true
+                        )
+                    }
+                )
+
+                BotaoFazendaAcessivel(
                     titulo = if (estadoFazenda.conectadoBluetooth) {
-                        "4. Feira e Desafio Bluetooth (Conectado)"
+                        "5. Feira e Desafio Bluetooth (Conectado)"
                     } else {
-                        "4. Jogar via Bluetooth (Feira e Desafio)"
+                        "5. Jogar via Bluetooth (Feira e Desafio)"
                     },
                     descricao = "Conecte dois celulares para negociar lotes de gado, enviar ração e disputar o Desafio da Safra.",
                     corFundo = paleta.azulAcao,
@@ -505,8 +549,8 @@ fun TelaFazendaGado(
                 )
 
                 BotaoFazendaAcessivel(
-                    titulo = "5. Avançar 1 Mês na Fazenda",
-                    descricao = "Atualiza ganho de peso do rebanho, qualidade do pasto, estação do ano, custos e cotação da arroba.",
+                    titulo = "6. Avançar 1 Mês na Fazenda",
+                    descricao = "Atualiza ganho de peso do rebanho, qualidade do pasto, estação do ano, custos, renda das fazendas e cotação da arroba.",
                     corFundo = Color(0xFF0F766E),
                     corBorda = paleta.titulo,
                     onClick = {
@@ -525,7 +569,7 @@ fun TelaFazendaGado(
                 )
 
                 BotaoFazendaAcessivel(
-                    titulo = "6. Relatório Mensal e Guia Pecuário",
+                    titulo = "7. Relatório Mensal e Guia Pecuário",
                     descricao = "Ouça o histórico dos últimos meses e aprenda dicas reais de criação de gado de corte.",
                     corFundo = paleta.neutroBotao,
                     corBorda = paleta.borda,
@@ -1060,6 +1104,297 @@ fun TelaFazendaGado(
                 BotaoVoltarSede(paleta, audioVoz) { subTela = SubTelaFazenda.SEDE }
             }
 
+            SubTelaFazenda.CONQUISTAS_EXPANSAO -> {
+                Text(
+                    text = "NÍVEL, CAMINHÕES E EXPANSÃO DE FAZENDAS",
+                    color = paleta.titulo,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
+                )
+
+                // Cartão de Progresso de Nível
+                val xpProximo = estadoFazenda.xpNecessarioProximoNivel()
+                val textoProgresso = if (estadoFazenda.nivelPecuarista >= 5) {
+                    "Nível máximo alcançado: Nível 5, ${estadoFazenda.tituloNivelAtual()}."
+                } else {
+                    "Nível ${estadoFazenda.nivelPecuarista}, ${estadoFazenda.tituloNivelAtual()}. Experiência: ${estadoFazenda.experienciaXp} de $xpProximo pontos para o Nível ${estadoFazenda.nivelPecuarista + 1}."
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = paleta.cartao),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(2.dp, paleta.titulo, RoundedCornerShape(14.dp))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$textoProgresso Renda extra mensal atual de fazendas e caminhões: ${estadoFazenda.rendaMensalExtras()} reais."
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .clearAndSetSemantics {},
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Nível ${estadoFazenda.nivelPecuarista} - ${estadoFazenda.tituloNivelAtual()}",
+                            color = paleta.titulo,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (estadoFazenda.nivelPecuarista >= 5) {
+                                "Experiência: ${estadoFazenda.experienciaXp} XP (Nível Máximo!)"
+                            } else {
+                                "Experiência: ${estadoFazenda.experienciaXp} / $xpProximo XP para Nível ${estadoFazenda.nivelPecuarista + 1}"
+                            },
+                            color = paleta.textoPrincipal,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        LinearProgressIndicator(
+                            progress = { estadoFazenda.progressoNivelFracao() },
+                            color = paleta.titulo,
+                            trackColor = Color(0xFF1F2937),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                        )
+                        Text(
+                            text = "Renda extra mensal (Fazendas + Fretes): R$ ${estadoFazenda.rendaMensalExtras()}/mês",
+                            color = paleta.textoSecundario,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Seção Caminhões Boiadeiros
+                Text(
+                    text = "FROTA DE CAMINHÕES BOIADEIROS",
+                    color = paleta.titulo,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.Start)
+                        .semantics { heading() }
+                )
+
+                TipoCaminhaoBoiadeiro.entries.forEach { caminhao ->
+                    key(caminhao.name) {
+                        val jaPossui = estadoFazenda.caminhoesComprados.contains(caminhao)
+                        val nivelOk = estadoFazenda.nivelPecuarista >= caminhao.nivelMinimo
+                        val dinheiroOk = estadoFazenda.dinheiro >= caminhao.preco
+                        val statusTexto = when {
+                            jaPossui -> "Já conquistado na sua frota"
+                            !nivelOk -> "Bloqueado - Requer Nível ${caminhao.nivelMinimo}"
+                            !dinheiroOk -> "Liberado pelo nível - Faltam R$ ${caminhao.preco - estadoFazenda.dinheiro}"
+                            else -> "Disponível para compra agora"
+                        }
+
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = paleta.cartao),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = if (jaPossui || (nivelOk && dinheiroOk)) 2.dp else 1.dp,
+                                    color = if (jaPossui) paleta.titulo else paleta.borda,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = "${caminhao.nome}. Requer Nível ${caminhao.nivelMinimo}. Preço: ${caminhao.preco} reais. Status: $statusTexto. ${caminhao.descricao}"
+                                        },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = caminhao.nome,
+                                        color = paleta.titulo,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                    Text(
+                                        text = "Requer Nível ${caminhao.nivelMinimo} | Preço: R$ ${caminhao.preco} | Capacidade: ${caminhao.capacidadeCabecas} cabeças",
+                                        color = paleta.textoPrincipal,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                    Text(
+                                        text = caminhao.descricao,
+                                        color = paleta.textoSecundario,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                    Text(
+                                        text = "Status: $statusTexto",
+                                        color = if (jaPossui || (nivelOk && dinheiroOk)) paleta.titulo else Color(0xFFFCA5A5),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                }
+
+                                BotaoFazendaAcessivel(
+                                    titulo = when {
+                                        jaPossui -> "Caminhão Conquistado"
+                                        !nivelOk -> "Bloqueado (Suba para o Nível ${caminhao.nivelMinimo})"
+                                        else -> "Comprar ${caminhao.nome} (R$ ${caminhao.preco})"
+                                    },
+                                    descricao = statusTexto,
+                                    corFundo = when {
+                                        jaPossui -> paleta.neutroBotao
+                                        nivelOk && dinheiroOk -> paleta.verdeAcao
+                                        !nivelOk -> paleta.neutroBotao
+                                        else -> paleta.ambarAcao
+                                    },
+                                    corBorda = if (nivelOk && dinheiroOk && !jaPossui) paleta.titulo else paleta.borda,
+                                    onClick = {
+                                        val (ok, msg) = estadoFazenda.comprarCaminhao(caminhao)
+                                        mensagemFeedback = msg
+                                        if (ok) {
+                                            audioVoz.tocarCaminhaoBoiadeiro()
+                                            if (estadoFazenda.conectadoBluetooth) {
+                                                gerenciadorBt.enviarComando(estadoFazenda.gerarComandoSyncStatus(nomeJogador))
+                                            }
+                                        } else {
+                                            audioVoz.tocarErro()
+                                        }
+                                        audioVoz.falar(msg, interromper = true)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Seção Compra de Novas Fazendas
+                Text(
+                    text = "EXPANSÃO DE FAZENDAS PELO BRASIL",
+                    color = paleta.titulo,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.Start)
+                        .semantics { heading() }
+                )
+
+                PropriedadeRural.entries.forEach { fazenda ->
+                    key(fazenda.name) {
+                        val jaPossui = estadoFazenda.fazendasConquistadas.contains(fazenda)
+                        val nivelOk = estadoFazenda.nivelPecuarista >= fazenda.nivelMinimo
+                        val dinheiroOk = estadoFazenda.dinheiro >= fazenda.preco
+                        val statusTexto = when {
+                            jaPossui -> "Propriedade já pertence a você"
+                            !nivelOk -> "Bloqueada - Requer Nível ${fazenda.nivelMinimo}"
+                            !dinheiroOk -> "Liberada pelo nível - Faltam R$ ${fazenda.preco - estadoFazenda.dinheiro}"
+                            else -> "Disponível para compra agora"
+                        }
+
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = paleta.cartao),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = if (jaPossui || (nivelOk && dinheiroOk)) 2.dp else 1.dp,
+                                    color = if (jaPossui) paleta.titulo else paleta.borda,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = "${fazenda.nome}, região ${fazenda.regiao}. Requer Nível ${fazenda.nivelMinimo}. Preço: ${fazenda.preco} reais. Status: $statusTexto. ${fazenda.descricao}"
+                                        },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "${fazenda.nome} (${fazenda.regiao})",
+                                        color = paleta.titulo,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                    if (fazenda.preco > 0) {
+                                        Text(
+                                            text = "Requer Nível ${fazenda.nivelMinimo} | Preço: R$ ${fazenda.preco} | Renda: R$ ${fazenda.rendaMensal}/mês",
+                                            color = paleta.textoPrincipal,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clearAndSetSemantics {}
+                                        )
+                                    }
+                                    Text(
+                                        text = fazenda.descricao,
+                                        color = paleta.textoSecundario,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                    Text(
+                                        text = "Status: $statusTexto",
+                                        color = if (jaPossui || (nivelOk && dinheiroOk)) paleta.titulo else Color(0xFFFCA5A5),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                }
+
+                                if (fazenda.preco > 0) {
+                                    BotaoFazendaAcessivel(
+                                        titulo = when {
+                                            jaPossui -> "Fazenda Conquistada"
+                                            !nivelOk -> "Bloqueada (Suba para o Nível ${fazenda.nivelMinimo})"
+                                            else -> "Comprar ${fazenda.nome} (R$ ${fazenda.preco})"
+                                        },
+                                        descricao = statusTexto,
+                                        corFundo = when {
+                                            jaPossui -> paleta.neutroBotao
+                                            nivelOk && dinheiroOk -> paleta.verdeAcao
+                                            !nivelOk -> paleta.neutroBotao
+                                            else -> paleta.ambarAcao
+                                        },
+                                        corBorda = if (nivelOk && dinheiroOk && !jaPossui) paleta.titulo else paleta.borda,
+                                        onClick = {
+                                            val (ok, msg) = estadoFazenda.comprarFazenda(fazenda)
+                                            mensagemFeedback = msg
+                                            if (ok) {
+                                                audioVoz.tocarVitoria()
+                                                if (estadoFazenda.conectadoBluetooth) {
+                                                    gerenciadorBt.enviarComando(estadoFazenda.gerarComandoSyncStatus(nomeJogador))
+                                                }
+                                            } else {
+                                                audioVoz.tocarErro()
+                                            }
+                                            audioVoz.falar(msg, interromper = true)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BotaoVoltarSede(paleta, audioVoz) { subTela = SubTelaFazenda.SEDE }
+            }
+
             SubTelaFazenda.BLUETOOTH_FEIRA -> {
                 Text(
                     text = "FEIRA E DESAFIO VIA BLUETOOTH",
@@ -1422,7 +1757,12 @@ fun TelaFazendaGado(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "5. Bluetooth: jogue com um amigo em outro celular sem internet, negociando lotes de gado e disputando quem vende 150 arrobas primeiro.",
+                            text = "5. Níveis, Caminhões e Fazendas: cuide do rebanho e venda lotes no frigorífico para ganhar experiência e subir de nível. A partir do Nível 2 você desbloqueia caminhões boiadeiros (aumentam o lucro da venda e dão renda de frete) e novas fazendas com mais piquetes e renda mensal.",
+                            color = paleta.textoPrincipal,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "6. Bluetooth: jogue com um amigo em outro celular sem internet, negociando lotes de gado e disputando quem vende 150 arrobas primeiro.",
                             color = paleta.textoPrincipal,
                             fontSize = 14.sp
                         )
@@ -1487,12 +1827,29 @@ fun TelaFazendaGado(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = "Meses jogados: ${estadoFazenda.mesesJogados} | Arrobas vendidas: ${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} @ | Patrimônio final: R$ ${estadoFazenda.calcularPatrimonioTotal()}",
+                            text = "Meses jogados: ${estadoFazenda.mesesJogados} | Nível ${estadoFazenda.nivelPecuarista} | Fazendas: ${estadoFazenda.fazendasConquistadas.size}/4 | Caminhões: ${estadoFazenda.caminhoesComprados.size}/3 | Arrobas vendidas: ${formatarArrobas(estadoFazenda.arrobasVendidasTotal)} @ | Patrimônio final: R$ ${estadoFazenda.calcularPatrimonioTotal()}",
                             color = paleta.titulo,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+
+                if (venceu) {
+                    BotaoFazendaAcessivel(
+                        titulo = "Continuar Jogando (Expandir Império de Fazendas e Caminhões)",
+                        descricao = "Mantém sua fazenda atual ativa para continuar subindo de nível e comprando todos os caminhões e fazendas.",
+                        corFundo = paleta.azulAcao,
+                        corBorda = paleta.titulo,
+                        onClick = {
+                            estadoFazenda.ativarModoContinuoAposVitoria()
+                            subTela = SubTelaFazenda.CONQUISTAS_EXPANSAO
+                            audioVoz.tocarConfirmar()
+                            val msg = "Modo Império Pecuário ativado! Continue subindo de nível para conquistar todos os caminhões e fazendas."
+                            mensagemFeedback = msg
+                            audioVoz.falar(msg, interromper = true)
+                        }
+                    )
                 }
 
                 BotaoFazendaAcessivel(
@@ -1559,7 +1916,7 @@ private fun PainelVisualFazenda(
             .fillMaxWidth()
             .border(1.5.dp, borda, RoundedCornerShape(14.dp))
             .semantics(mergeDescendants = true) {
-                contentDescription = "Cenário da fazenda: ${estacao.nome}, pastagem média em $mediaPasto por cento, $cabecas cabeças no campo${if (estadoFazenda.possuiConfinamento) " e confinamento construído" else ""}."
+                contentDescription = "Cenário da fazenda: Nível ${estadoFazenda.nivelPecuarista}, ${estadoFazenda.fazendasConquistadas.size} fazenda(s), ${estadoFazenda.caminhoesComprados.size} caminhão(ões), ${estacao.nome}, pastagem média em $mediaPasto por cento, $cabecas cabeças no campo${if (estadoFazenda.possuiConfinamento) " e confinamento construído" else ""}."
             }
     ) {
         Box(
@@ -1649,6 +2006,37 @@ private fun PainelVisualFazenda(
                         close()
                     }
                     drawPath(telhado, color = Color(0xFFE2E8F0))
+                }
+
+                // Caminhão boiadeiro estilizado na fazenda (quando o jogador já conquistou pelo menos 1)
+                if (estadoFazenda.caminhoesComprados.isNotEmpty()) {
+                    val tx = w * 0.56f
+                    val ty = h * 0.42f
+                    // Gaiola boiadeira de madeira
+                    drawRoundRect(
+                        color = Color(0xFFB45309),
+                        topLeft = Offset(tx, ty),
+                        size = Size(54f, 24f),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                    // Cabine do caminhão
+                    drawRoundRect(
+                        color = Color(0xFFDC2626),
+                        topLeft = Offset(tx + 54f, ty + 6f),
+                        size = Size(22f, 18f),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                    // Janela da cabine
+                    drawRoundRect(
+                        color = Color(0xFFBAE6FD),
+                        topLeft = Offset(tx + 62f, ty + 9f),
+                        size = Size(10f, 7f),
+                        cornerRadius = CornerRadius(2f, 2f)
+                    )
+                    // Rodas
+                    drawCircle(color = Color(0xFF111827), radius = 6f, center = Offset(tx + 14f, ty + 26f))
+                    drawCircle(color = Color(0xFF111827), radius = 6f, center = Offset(tx + 40f, ty + 26f))
+                    drawCircle(color = Color(0xFF111827), radius = 6f, center = Offset(tx + 66f, ty + 26f))
                 }
 
                 // Silhuetas estilizadas do gado (até 10 representações)

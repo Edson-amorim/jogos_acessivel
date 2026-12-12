@@ -73,9 +73,13 @@
   - Protocolo **Bluetooth** (`FAZENDA_SYNC`, `FAZENDA_OFERTA`, `FAZENDA_OFERTA_ACEITA`, `FAZENDA_OFERTA_RECUSADA`, `FAZENDA_AJUDA_RACAO`, `FAZENDA_DESAFIO_INICIAR`) para comércio de lotes entre fazendas, envio de ração e **Desafio da Safra** (150 arrobas).
 - Criado **`TelaFazendaGado.kt`** com acessibilidade nativa TalkBack + visual inclusivo para videntes e baixa visão:
   - `heading()`, `isTraversalGroup`, `stateDescription`, `clearAndSetSemantics {}` (zero emojis falados), alvos `>= 50dp`, `key(id)` estável, botão **Ouvir Resumo** (e atalhos de teclado `R`/`O`), alternância entre **Tema Fazenda** e **Modo Alto Contraste** e `PainelVisualFazenda` em Canvas ilustrativo sincronizado com estação, pasto e rebanho.
-- Gerados 3 novos sons `.wav` em `res/raw/` (`mugido_gado.wav`, `sino_leilao.wav`, `chuva_pasto.wav`) e integrados em `GerenciadorAudioVoz.kt`.
+- Gerados 4 novos sons `.wav` em `res/raw/` (`mugido_gado.wav`, `sino_leilao.wav`, `chuva_pasto.wav`, `caminhao_boiadeiro.wav`) e integrados em `GerenciadorAudioVoz.kt`.
+- **Progressão de Níveis, Caminhões Boiadeiros e Compra de Fazendas:**
+  - Sistema de **5 níveis e XP** (`Pequeno Criador` até `Lenda da Pecuária Brasileira`), evoluindo ao cuidar do rebanho, reformar pasto, vender arrobas e expandir.
+  - **3 Caminhões Boiadeiros** desbloqueados por nível + dinheiro (`Toco` Nv. 2, `Truck` Nv. 3, `Carreta 2 Andares` Nv. 4), com bônus real na venda ao frigorífico, desconto em compras, renda mensal de fretes, som próprio e ilustração no cenário da fazenda.
+  - **Expansão de Fazendas** (`Fazenda São João` inicial + `Fazenda Boa Vista` Nv. 2, `Estância Pantanal` Nv. 3 e `Fazenda Imperial do Cerrado` Nv. 4), adicionando piquetes, capacidade, renda mensal e confinamento, além de botão **Continuar Jogando (Modo Império)** após alcançar a vitória.
 - Integrado em `MainActivity.kt` (opção 6 do menu, `TelaJogo.FAZENDA_GADO`, SQLite `FAZENDA_GADO`), `GerenciadorBluetoothDuelo.kt` (`JogoBluetooth.FAZENDA_GADO`) e `TelaBluetoothUniversal.kt`.
-- **TDD + Release validados:** 14 novos testes unitários em **`MotorFazendaGadoTest.kt`** (total **36/36 testes JUnit passando**), `lintVitalRelease` e `assembleRelease` concluídos com sucesso. APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`.
+- **TDD + Release validados:** 19 novos testes unitários em **`MotorFazendaGadoTest.kt`** (total **41/41 testes JUnit passando**), `lintVitalRelease` e `assembleRelease` concluídos com sucesso. APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`.
 
 ---
 

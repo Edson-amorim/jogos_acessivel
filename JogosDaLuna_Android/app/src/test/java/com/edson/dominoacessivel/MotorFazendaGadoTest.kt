@@ -303,4 +303,123 @@ class MotorFazendaGadoTest {
         assertTrue(fazenda.vitoriaFazenda)
         assertFalse(fazenda.derrotaFazenda)
     }
+
+    @Test
+    fun comprarCaminhaoDeveExigirNivelMinimoEDinheiroSuficiente() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.dinheiro = 200_000 // dinheiro sobrando, mas ainda Nível 1
+
+        val (okNivelBaixo, msgNivel) = fazenda.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+        assertFalse("Não pode comprar caminhão antes de atingir o nível mínimo", okNivelBaixo)
+        assertTrue(msgNivel.contains("nível", ignoreCase = true))
+
+        // Sobe para o Nível 2
+        fazenda.ganharExperiencia(300)
+        assertTrue(fazenda.nivelPecuarista >= 2)
+
+        // Testa dinheiro insuficiente mesmo no nível certo
+        fazenda.dinheiro = 1_000
+        val (okSemSaldo, msgSaldo) = fazenda.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+        assertFalse(okSemSaldo)
+        assertTrue(msgSaldo.contains("insuficiente", ignoreCase = true))
+
+        // Com nível e dinheiro suficientes, compra com sucesso
+        fazenda.dinheiro = 60_000
+        val (okCompra, msgOk) = fazenda.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+        assertTrue(msgOk, okCompra)
+        assertTrue(fazenda.caminhoesComprados.contains(TipoCaminhaoBoiadeiro.TOCO))
+        assertEquals(60_000 - TipoCaminhaoBoiadeiro.TOCO.preco, fazenda.dinheiro)
+
+        // Não permite comprar o mesmo caminhão duas vezes
+        val (okDuplicado, _) = fazenda.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+        assertFalse(okDuplicado)
+    }
+
+    @Test
+    fun comprarNovaFazendaDeveExigirNivelEDinheiroEExpandirPiquetesERendaMensal() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.dinheiro = 100_000
+        val piquetesAntes = fazenda.piquetes.size
+
+        // Ainda no Nível 1 -> bloqueada
+        val (okBloqueada, msgBloq) = fazenda.comprarFazenda(PropriedadeRural.FAZENDA_BOA_VISTA)
+        assertFalse(okBloqueada)
+        assertTrue(msgBloq.contains("nível", ignoreCase = true))
+
+        // Sobe para o Nível 2 e compra
+        fazenda.ganharExperiencia(300)
+        val (okCompra, msgOk) = fazenda.comprarFazenda(PropriedadeRural.FAZENDA_BOA_VISTA)
+        assertTrue(msgOk, okCompra)
+        assertTrue(fazenda.fazendasConquistadas.contains(PropriedadeRural.FAZENDA_BOA_VISTA))
+        assertEquals(piquetesAntes + PropriedadeRural.FAZENDA_BOA_VISTA.piquetesExtras, fazenda.piquetes.size)
+        assertEquals(100_000 - PropriedadeRural.FAZENDA_BOA_VISTA.preco, fazenda.dinheiro)
+    }
+
+    @Test
+    fun caminhaoBoiadeiroDeveAumentarRetornoNaVendaAoFrigorifico() {
+        val fazendaSemCaminhao = EstadoFazendaGado()
+        val fazendaComCaminhao = EstadoFazendaGado()
+        fazendaComCaminhao.ganharExperiencia(300)
+        fazendaComCaminhao.dinheiro = 100_000
+        fazendaComCaminhao.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+
+        val loteTeste = LoteGado(
+            id = 77,
+            nome = "Boi Nelore Teste",
+            raca = RacaBovina.NELORE,
+            fase = FaseProducao.ENGORDA,
+            cabecas = 5,
+            pesoMedioKg = 500.0,
+            saude = 100,
+            vacinadoClostridiose = true,
+            vermifugado = true,
+            nutricao = NivelNutricao.PASTO_SAL_MINERAL,
+            piqueteId = 1
+        )
+
+        val valorSem = fazendaSemCaminhao.valorEstimadoLote(loteTeste)
+        val valorCom = fazendaComCaminhao.valorEstimadoLote(loteTeste)
+        assertTrue("Possuir caminhão boiadeiro deve aumentar o retorno líquido da venda", valorCom > valorSem)
+    }
+
+    @Test
+    fun subirDeNivelDeveOcorrerAutomaticamenteAoVenderGadoEGanharExperiencia() {
+        val fazenda = EstadoFazendaGado()
+        assertEquals(1, fazenda.nivelPecuarista)
+
+        fazenda.lotes.clear()
+        fazenda.lotes.add(
+            LoteGado(
+                id = 88,
+                nome = "Lote Pronto",
+                raca = RacaBovina.NELORE,
+                fase = FaseProducao.ENGORDA,
+                cabecas = 6,
+                pesoMedioKg = 500.0,
+                saude = 100,
+                vacinadoClostridiose = true,
+                vermifugado = true,
+                nutricao = NivelNutricao.PASTO_SAL_MINERAL,
+                piqueteId = 1
+            )
+        )
+
+        val (ok, _) = fazenda.venderLoteFrigorifico(88)
+        assertTrue(ok)
+        assertTrue("Venda de lote deve conceder experiência", fazenda.experienciaXp > 0)
+        assertTrue("Venda grande deve permitir subir de nível", fazenda.nivelPecuarista >= 2)
+    }
+
+    @Test
+    fun continuarModoImperioAposVitoriaDevePermitirSeguirExpandindoFazendasECaminhoes() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.arrobasVendidasTotal = 260.0
+        fazenda.verificarCondicaoFimDeJogo()
+        assertTrue(fazenda.vitoriaFazenda)
+
+        fazenda.ativarModoContinuoAposVitoria()
+        assertFalse("Após continuar no modo império, tela de vitória não deve bloquear o jogo", fazenda.exibirTelaVitoria)
+        fazenda.avancarMes(sortearEventoAleatorio = false)
+        assertFalse(fazenda.exibirTelaVitoria)
+    }
 }

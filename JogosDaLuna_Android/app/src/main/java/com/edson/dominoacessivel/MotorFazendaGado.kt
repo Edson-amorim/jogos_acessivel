@@ -112,6 +112,105 @@ enum class EstacaoAno(val nome: String, val descricao: String) {
     )
 }
 
+enum class TipoCaminhaoBoiadeiro(
+    val nome: String,
+    val nivelMinimo: Int,
+    val preco: Int,
+    val capacidadeCabecas: Int,
+    val bonusVendaPercentual: Double,
+    val descontoCompraPercentual: Double,
+    val rendaFreteMensal: Int,
+    val descricao: String
+) {
+    TOCO(
+        nome = "Caminhão Boiadeiro Toco",
+        nivelMinimo = 2,
+        preco = 45_000,
+        capacidadeCabecas = 10,
+        bonusVendaPercentual = 0.06,
+        descontoCompraPercentual = 0.04,
+        rendaFreteMensal = 600,
+        descricao = "Gaiola para 10 cabeças. Elimina o frete externo (mais 6 por cento na venda), reduz compra em 4 por cento e rende 600 reais por mês."
+    ),
+    TRUCK(
+        nome = "Caminhão Boiadeiro Truck",
+        nivelMinimo = 3,
+        preco = 95_000,
+        capacidadeCabecas = 22,
+        bonusVendaPercentual = 0.10,
+        descontoCompraPercentual = 0.10,
+        rendaFreteMensal = 1_500,
+        descricao = "Gaiola para 22 cabeças. Mais 10 por cento de retorno na venda ao frigorífico, 10 por cento de desconto nas compras e 1.500 reais mensais em fretes."
+    ),
+    CARRETA_DOIS_ANDARES(
+        nome = "Carreta Boiadeira 2 Andares",
+        nivelMinimo = 4,
+        preco = 180_000,
+        capacidadeCabecas = 45,
+        bonusVendaPercentual = 0.14,
+        descontoCompraPercentual = 0.15,
+        rendaFreteMensal = 3_500,
+        descricao = "Logística pesada para 45 cabeças. Mais 14 por cento na venda, 15 por cento de desconto em compras e 3.500 reais mensais de fretes rurais."
+    )
+}
+
+enum class PropriedadeRural(
+    val nome: String,
+    val regiao: String,
+    val nivelMinimo: Int,
+    val preco: Int,
+    val piquetesExtras: Int,
+    val capacidadePorPiquete: Int,
+    val rendaMensal: Int,
+    val liberaConfinamento: Boolean,
+    val descricao: String
+) {
+    FAZENDA_SAO_JOAO(
+        nome = "Fazenda São João (Sede Inicial)",
+        regiao = "Interior Paulista",
+        nivelMinimo = 1,
+        preco = 0,
+        piquetesExtras = 0,
+        capacidadePorPiquete = 20,
+        rendaMensal = 0,
+        liberaConfinamento = false,
+        descricao = "Sua sede inicial com 3 piquetes prontos para iniciar a criação de gado de corte."
+    ),
+    FAZENDA_BOA_VISTA(
+        nome = "Fazenda Boa Vista",
+        regiao = "Triângulo Mineiro",
+        nivelMinimo = 2,
+        preco = 65_000,
+        piquetesExtras = 2,
+        capacidadePorPiquete = 25,
+        rendaMensal = 2_200,
+        liberaConfinamento = false,
+        descricao = "Adiciona 2 piquetes de Braquiária adubada (mais 50 cabeças de capacidade) e gera 2.200 reais por mês de renda rural."
+    ),
+    ESTANCIA_PANTANAL(
+        nome = "Estância Pantanal",
+        regiao = "Mato Grosso do Sul",
+        nivelMinimo = 3,
+        preco = 130_000,
+        piquetesExtras = 2,
+        capacidadePorPiquete = 30,
+        rendaMensal = 4_800,
+        liberaConfinamento = false,
+        descricao = "Adiciona 2 piquetes amplos (mais 60 cabeças), rende 4.800 reais por mês e reduz a perda de pasto na Estação da Seca."
+    ),
+    FAZENDA_IMPERIAL_CERRADO(
+        nome = "Fazenda Imperial do Cerrado",
+        regiao = "Mato Grosso",
+        nivelMinimo = 4,
+        preco = 220_000,
+        piquetesExtras = 3,
+        capacidadePorPiquete = 30,
+        rendaMensal = 9_000,
+        liberaConfinamento = true,
+        descricao = "Grande propriedade de alta tecnologia: adiciona 3 piquetes (mais 90 cabeças), rende 9.000 reais por mês e já vem com confinamento completo."
+    )
+}
+
 data class Piquete(
     val id: Int,
     val nome: String,
@@ -204,6 +303,14 @@ class EstadoFazendaGado {
     var totalVendasFrigorifico by mutableIntStateOf(0)
     var vitoriaFazenda by mutableStateOf(false)
     var derrotaFazenda by mutableStateOf(false)
+    var modoContinuoAposVitoria by mutableStateOf(false)
+    var exibirTelaVitoria by mutableStateOf(false)
+
+    // Progressão de Nível, Experiência, Frota de Caminhões e Expansão de Fazendas
+    var nivelPecuarista by mutableIntStateOf(1)
+    var experienciaXp by mutableIntStateOf(0)
+    val caminhoesComprados = mutableStateListOf<TipoCaminhaoBoiadeiro>()
+    val fazendasConquistadas = mutableStateListOf<PropriedadeRural>()
 
     // Estado Bluetooth
     var conectadoBluetooth by mutableStateOf(false)
@@ -239,6 +346,13 @@ class EstadoFazendaGado {
         totalVendasFrigorifico = 0
         vitoriaFazenda = false
         derrotaFazenda = false
+        modoContinuoAposVitoria = false
+        exibirTelaVitoria = false
+        nivelPecuarista = 1
+        experienciaXp = 0
+        caminhoesComprados.clear()
+        fazendasConquistadas.clear()
+        fazendasConquistadas.add(PropriedadeRural.FAZENDA_SAO_JOAO)
         desafioSafraAtivo = false
         ofertaRecebidaBt = null
         ultimoResultadoDesafioBt = null
@@ -300,26 +414,100 @@ class EstadoFazendaGado {
         lotes.filter { it.piqueteId == piqueteId && it.nutricao != NivelNutricao.CONFINAMENTO }
             .sumOf { it.cabecas }
 
+    fun tituloNivelAtual(): String = when (nivelPecuarista) {
+        1 -> "Pequeno Criador"
+        2 -> "Pecuarista em Ascensão"
+        3 -> "Produtor Regional"
+        4 -> "Barão do Gado"
+        else -> "Lenda da Pecuária Brasileira"
+    }
+
+    fun xpNecessarioProximoNivel(): Int = when (nivelPecuarista) {
+        1 -> 250
+        2 -> 650
+        3 -> 1_250
+        4 -> 2_100
+        else -> 2_100
+    }
+
+    fun progressoNivelFracao(): Float {
+        if (nivelPecuarista >= 5) return 1f
+        val baseAnterior = when (nivelPecuarista) {
+            1 -> 0
+            2 -> 250
+            3 -> 650
+            4 -> 1_250
+            else -> 2_100
+        }
+        val alvo = xpNecessarioProximoNivel()
+        val faixa = (alvo - baseAnterior).coerceAtLeast(1)
+        return ((experienciaXp - baseAnterior).toFloat() / faixa).coerceIn(0f, 1f)
+    }
+
+    fun ganharExperiencia(pontos: Int): String? {
+        if (pontos <= 0) return null
+        experienciaXp += pontos
+        val nivelAntes = nivelPecuarista
+        val novoNivel = when {
+            experienciaXp >= 2_100 -> 5
+            experienciaXp >= 1_250 -> 4
+            experienciaXp >= 650 -> 3
+            experienciaXp >= 250 -> 2
+            else -> 1
+        }
+        if (novoNivel > nivelAntes) {
+            nivelPecuarista = novoNivel
+            val desbloqueios = when (novoNivel) {
+                2 -> "Novas conquistas liberadas: Caminhão Boiadeiro Toco e Fazenda Boa Vista!"
+                3 -> "Novas conquistas liberadas: Caminhão Boiadeiro Truck e Estância Pantanal!"
+                4 -> "Novas conquistas liberadas: Carreta Boiadeira 2 Andares e Fazenda Imperial do Cerrado!"
+                else -> "Você alcançou o nível máximo: Lenda da Pecuária Brasileira!"
+            }
+            val aviso = "Você subiu para o Nível $novoNivel (${tituloNivelAtual()})! $desbloqueios"
+            adicionarHistorico(aviso)
+            return aviso
+        }
+        return null
+    }
+
+    fun melhorBonusVendaCaminhao(): Double =
+        caminhoesComprados.maxOfOrNull { it.bonusVendaPercentual } ?: 0.0
+
+    fun melhorDescontoCompraCaminhao(): Double =
+        caminhoesComprados.maxOfOrNull { it.descontoCompraPercentual } ?: 0.0
+
+    fun rendaMensalExtras(): Int {
+        val rendaFazendas = fazendasConquistadas.sumOf { it.rendaMensal }
+        val rendaFretes = caminhoesComprados.sumOf { it.rendaFreteMensal }
+        return rendaFazendas + rendaFretes
+    }
+
     fun precoCompraPorCabeca(raca: RacaBovina, fase: FaseProducao): Int {
         val fatorMercado = precoArroba / 350.0
-        return (raca.precoBaseBezerro * fase.multiplicadorPrecoCompra * fatorMercado).roundToInt()
+        val fatorLogistica = 1.0 - melhorDescontoCompraCaminhao()
+        return (raca.precoBaseBezerro * fase.multiplicadorPrecoCompra * fatorMercado * fatorLogistica).roundToInt()
     }
 
     fun valorEstimadoLote(lote: LoteGado): Int {
         val valorBase = lote.arrobasTotais() * precoArroba
         val bonusAcabamento = if (lote.pesoMedioKg >= 490.0 && lote.saude >= 85 && lote.fase != FaseProducao.MATRIZES) 0.05 else 0.0
+        val bonusCaminhao = melhorBonusVendaCaminhao()
         val fatorSaude = (0.75 + (lote.saude / 100.0) * 0.25)
-        val multiplicador = (1.0 + lote.raca.agioFrigorifico + bonusAcabamento) * fatorSaude
+        val multiplicador = (1.0 + lote.raca.agioFrigorifico + bonusAcabamento + bonusCaminhao) * fatorSaude
         return (valorBase * multiplicador).roundToInt()
     }
 
     fun calcularValorRebanho(): Int = lotes.sumOf { valorEstimadoLote(it) }
 
     fun calcularValorInfraestrutura(): Int {
-        var total = (piquetes.size - 3).coerceAtLeast(0) * CUSTO_NOVO_PIQUETE
+        val piquetesDasFazendas = fazendasConquistadas.sumOf { it.piquetesExtras }
+        val piquetesAvulsos = (piquetes.size - 3 - piquetesDasFazendas).coerceAtLeast(0)
+        var total = piquetesAvulsos * CUSTO_NOVO_PIQUETE
         if (possuiConfinamento) total += CUSTO_CONFINAMENTO
         if (touroReprodutor == RacaBovina.NELORE) total += CUSTO_TOURO_NELORE
         if (touroReprodutor == RacaBovina.ANGUS) total += CUSTO_TOURO_ANGUS
+        total += caminhoesComprados.sumOf { it.preco }
+        total += fazendasConquistadas.sumOf { it.preco }
         total += estoqueRacao * 100
         return total
     }
@@ -376,9 +564,96 @@ class EstadoFazendaGado {
             piqueteId = piquete.id
         )
         lotes.add(novoLote)
-        val msg = "Compra realizada: $quantidade cabeça(s) de ${raca.nome} em ${fase.nome}, alocadas no ${piquete.nome}, por $custoTotal reais. Saldo atual: $dinheiro reais."
+        val avisoNivel = ganharExperiencia(25)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Compra realizada: $quantidade cabeça(s) de ${raca.nome} em ${fase.nome}, alocadas no ${piquete.nome}, por $custoTotal reais. Saldo atual: $dinheiro reais.$extraNivel"
         adicionarHistorico(msg)
         return Pair(true, msg)
+    }
+
+    fun comprarCaminhao(caminhao: TipoCaminhaoBoiadeiro): Pair<Boolean, String> {
+        if (caminhoesComprados.contains(caminhao)) {
+            return Pair(false, "Você já conquistou o ${caminhao.nome}.")
+        }
+        if (nivelPecuarista < caminhao.nivelMinimo) {
+            val xpFalta = maxOf(0, xpMinimoDoNivel(caminhao.nivelMinimo) - experienciaXp)
+            return Pair(
+                false,
+                "${caminhao.nome} bloqueado. Você precisa subir para o Nível ${caminhao.nivelMinimo} para liberar este caminhão. Você está no Nível $nivelPecuarista (faltam $xpFalta pontos de experiência)."
+            )
+        }
+        if (dinheiro < caminhao.preco) {
+            return Pair(
+                false,
+                "Saldo insuficiente para comprar ${caminhao.nome}. Custa ${caminhao.preco} reais e você tem $dinheiro reais."
+            )
+        }
+
+        dinheiro -= caminhao.preco
+        caminhoesComprados.add(caminhao)
+        val avisoNivel = ganharExperiencia(120)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Conquista alcançada! Você comprou o ${caminhao.nome} por ${caminhao.preco} reais. ${caminhao.descricao}$extraNivel"
+        adicionarHistorico(msg)
+        verificarCondicaoFimDeJogo()
+        return Pair(true, msg)
+    }
+
+    fun comprarFazenda(fazenda: PropriedadeRural): Pair<Boolean, String> {
+        if (fazendasConquistadas.contains(fazenda)) {
+            return Pair(false, "Você já é proprietário da ${fazenda.nome}.")
+        }
+        if (nivelPecuarista < fazenda.nivelMinimo) {
+            val xpFalta = maxOf(0, xpMinimoDoNivel(fazenda.nivelMinimo) - experienciaXp)
+            return Pair(
+                false,
+                "${fazenda.nome} bloqueada. Você precisa alcançar o Nível ${fazenda.nivelMinimo} para comprar esta fazenda. Você está no Nível $nivelPecuarista (faltam $xpFalta pontos de experiência)."
+            )
+        }
+        if (dinheiro < fazenda.preco) {
+            return Pair(
+                false,
+                "Saldo insuficiente para comprar ${fazenda.nome}. Custa ${fazenda.preco} reais e você tem $dinheiro reais."
+            )
+        }
+
+        dinheiro -= fazenda.preco
+        fazendasConquistadas.add(fazenda)
+        val nomesCapim = listOf("Capim Braquiária Adubado", "Capim Mombaça", "Capim Zuri")
+        for (i in 1..fazenda.piquetesExtras) {
+            val novoId = (piquetes.maxOfOrNull { it.id } ?: 0) + 1
+            piquetes.add(
+                Piquete(
+                    id = novoId,
+                    nome = "Piquete $novoId - ${fazenda.nome}",
+                    tipoCapim = nomesCapim[(novoId - 1) % nomesCapim.size],
+                    capacidadeCabecas = fazenda.capacidadePorPiquete,
+                    qualidadeCapim = 100
+                )
+            )
+        }
+        if (fazenda.liberaConfinamento) {
+            possuiConfinamento = true
+        }
+        val avisoNivel = ganharExperiencia(180)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Nova fazenda conquistada! ${fazenda.nome} em ${fazenda.regiao} adquirida por ${fazenda.preco} reais. ${fazenda.descricao}$extraNivel"
+        adicionarHistorico(msg)
+        verificarCondicaoFimDeJogo()
+        return Pair(true, msg)
+    }
+
+    private fun xpMinimoDoNivel(nivel: Int): Int = when (nivel) {
+        1 -> 0
+        2 -> 250
+        3 -> 650
+        4 -> 1_250
+        else -> 2_100
+    }
+
+    fun ativarModoContinuoAposVitoria() {
+        modoContinuoAposVitoria = true
+        exibirTelaVitoria = false
     }
 
     fun vacinarLote(loteId: Int): Pair<Boolean, String> {
@@ -399,7 +674,9 @@ class EstadoFazendaGado {
             saude = minOf(100, lote.saude + 10)
         )
         lotes[idx] = atualizado
-        val msg = "Vacinação contra clostridioses aplicada em ${atualizado.nome} por $custo reais. Saúde agora em ${atualizado.saude} por cento."
+        val avisoNivel = ganharExperiencia(15)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Vacinação contra clostridioses aplicada em ${atualizado.nome} por $custo reais. Saúde agora em ${atualizado.saude} por cento.$extraNivel"
         adicionarHistorico(msg)
         return Pair(true, msg)
     }
@@ -422,7 +699,9 @@ class EstadoFazendaGado {
             saude = minOf(100, lote.saude + 12)
         )
         lotes[idx] = atualizado
-        val msg = "Vermifugação e controle de carrapatos aplicados em ${atualizado.nome} por $custo reais. Saúde agora em ${atualizado.saude} por cento."
+        val avisoNivel = ganharExperiencia(15)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Vermifugação e controle de carrapatos aplicados em ${atualizado.nome} por $custo reais. Saúde agora em ${atualizado.saude} por cento.$extraNivel"
         adicionarHistorico(msg)
         return Pair(true, msg)
     }
@@ -472,7 +751,9 @@ class EstadoFazendaGado {
         }
         dinheiro -= CUSTO_REFORMA_PIQUETE
         piquetes[idx] = piquete.copy(qualidadeCapim = 100)
-        val msg = "${piquete.nome} reformado e adubado com sucesso! Qualidade do capim restaurada para 100 por cento."
+        val avisoNivel = ganharExperiencia(20)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "${piquete.nome} reformado e adubado com sucesso! Qualidade do capim restaurada para 100 por cento.$extraNivel"
         adicionarHistorico(msg)
         return Pair(true, msg)
     }
@@ -486,14 +767,17 @@ class EstadoFazendaGado {
         }
         dinheiro -= CUSTO_CONFINAMENTO
         possuiConfinamento = true
-        val msg = "Estrutura de confinamento construída por $CUSTO_CONFINAMENTO reais! Agora você pode colocar lotes em engorda intensiva."
+        val avisoNivel = ganharExperiencia(90)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+        val msg = "Estrutura de confinamento construída por $CUSTO_CONFINAMENTO reais! Agora você pode colocar lotes em engorda intensiva.$extraNivel"
         adicionarHistorico(msg)
         return Pair(true, msg)
     }
 
     fun comprarNovoPiquete(): Pair<Boolean, String> {
-        if (piquetes.size >= 6) {
-            return Pair(false, "A fazenda já atingiu o limite máximo de 6 piquetes.")
+        val limitePiquetes = 6 + fazendasConquistadas.sumOf { it.piquetesExtras }
+        if (piquetes.size >= limitePiquetes) {
+            return Pair(false, "Limite atual de $limitePiquetes piquetes atingido. Conquiste novas fazendas ao subir de nível para expandir ainda mais.")
         }
         if (dinheiro < CUSTO_NOVO_PIQUETE) {
             return Pair(false, "Saldo insuficiente. Abrir novo piquete custa $CUSTO_NOVO_PIQUETE reais.")
@@ -578,11 +862,18 @@ class EstadoFazendaGado {
         totalVendasFrigorifico += 1
         lotes.removeAt(idx)
 
+        val xpGanho = 80 + (arrobasTotais * 2.0).roundToInt()
+        val avisoNivel = ganharExperiencia(xpGanho)
+        val extraNivel = if (avisoNivel != null) " $avisoNivel" else ""
+
         val detalheBonus = if (lote.raca.agioFrigorifico > 0.0) {
             " com ágio de ${(lote.raca.agioFrigorifico * 100).roundToInt()} por cento da raça ${lote.raca.nome}"
         } else ""
+        val detalheCaminhao = if (melhorBonusVendaCaminhao() > 0.0) {
+            " e bônus de frete próprio de ${(melhorBonusVendaCaminhao() * 100).roundToInt()} por cento"
+        } else ""
 
-        val msg = "Venda fechada no frigorífico! ${lote.nome} (${lote.cabecas} cabeças, ${formatarDecimal(arrobasTotais)} arrobas$detalheBonus) rendeu $valorVenda reais. Caixa atual: $dinheiro reais."
+        val msg = "Venda fechada no frigorífico! ${lote.nome} (${lote.cabecas} cabeças, ${formatarDecimal(arrobasTotais)} arrobas$detalheBonus$detalheCaminhao) rendeu $valorVenda reais e $xpGanho pontos de experiência. Caixa atual: $dinheiro reais.$extraNivel"
         adicionarHistorico(msg)
         verificarCondicaoFimDeJogo()
         return Pair(true, msg)
@@ -607,7 +898,8 @@ class EstadoFazendaGado {
                 minOf(100, piq.qualidadeCapim + recuperacao)
             } else {
                 val taxaLotacao = cabecasNoPiq.toDouble() / piq.capacidadeCabecas.coerceAtLeast(1)
-                val desgasteBase = if (estacao == EstacaoAno.AGUAS) 7.0 else 15.0
+                val desgasteSeca = if (fazendasConquistadas.contains(PropriedadeRural.ESTANCIA_PANTANAL)) 11.0 else 15.0
+                val desgasteBase = if (estacao == EstacaoAno.AGUAS) 7.0 else desgasteSeca
                 val desgaste = (desgasteBase * taxaLotacao.coerceAtLeast(0.4)).roundToInt()
                 maxOf(10, piq.qualidadeCapim - desgaste)
             }
@@ -748,8 +1040,16 @@ class EstadoFazendaGado {
             }
         }
 
-        // 4. Descontar custos mensais
-        dinheiro -= custoMensalTotal
+        // 4. Descontar custos mensais e creditar renda das fazendas/caminhões
+        val rendaExtrasMes = rendaMensalExtras()
+        dinheiro = dinheiro - custoMensalTotal + rendaExtrasMes
+        if (rendaExtrasMes > 0) {
+            notas.add("Renda extra de fazendas e fretes de caminhões: mais $rendaExtrasMes reais.")
+        }
+        val avisoNivelMes = ganharExperiencia(if (totalCabecas() > 0) 30 else 10)
+        if (avisoNivelMes != null) {
+            notas.add(avisoNivelMes)
+        }
 
         // 5. Avançar calendário
         mesesJogados += 1
@@ -818,9 +1118,13 @@ class EstadoFazendaGado {
         if (arrobasVendidasTotal >= META_ARROBAS_VITORIA || calcularPatrimonioTotal() >= META_PATRIMONIO_VITORIA) {
             vitoriaFazenda = true
             derrotaFazenda = false
+            if (!modoContinuoAposVitoria) {
+                exibirTelaVitoria = true
+            }
         } else if (dinheiro < -15_000 && totalCabecas() == 0) {
             derrotaFazenda = true
             vitoriaFazenda = false
+            exibirTelaVitoria = false
         }
 
         if (desafioSafraAtivo && arrobasVendidasTotal >= META_ARROBAS_DESAFIO_BT) {
@@ -991,6 +1295,8 @@ class EstadoFazendaGado {
             "Alertas: ${alertas.joinToString("; ")}."
         }
         return "Fazenda de Gado de Corte de $nomeFazendeiro. " +
+            "Nível $nivelPecuarista, ${tituloNivelAtual()}, com $experienciaXp pontos de experiência. " +
+            "${fazendasConquistadas.size} fazenda(s) e ${caminhoesComprados.size} caminhão(ões) boiadeiro(s). " +
             "${nomeMesAtual()} do Ano $anoAtual, ${estacao.nome}. " +
             "Caixa: $dinheiro reais. Patrimônio total: ${calcularPatrimonioTotal()} reais. " +
             "Cotação da arroba do boi gordo: $precoArroba reais. " +

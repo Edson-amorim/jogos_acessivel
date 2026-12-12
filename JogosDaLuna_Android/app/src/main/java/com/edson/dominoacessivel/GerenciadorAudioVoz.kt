@@ -60,6 +60,7 @@ class GerenciadorAudioVoz(
     private val somMugidoGado: Int
     private val somSinoLeilao: Int
     private val somChuvaPasto: Int
+    private val somCaminhaoBoiadeiro: Int
 
     init {
         val sfxAttributes = AudioAttributes.Builder()
@@ -90,6 +91,7 @@ class GerenciadorAudioVoz(
         somMugidoGado = soundPool.load(context, R.raw.mugido_gado, 1)
         somSinoLeilao = soundPool.load(context, R.raw.sino_leilao, 1)
         somChuvaPasto = soundPool.load(context, R.raw.chuva_pasto, 1)
+        somCaminhaoBoiadeiro = soundPool.load(context, R.raw.caminhao_boiadeiro, 1)
 
         // Inicialização imediata sem bloqueio de carregamento de motor TTS
         mainHandler.post {
@@ -222,6 +224,10 @@ class GerenciadorAudioVoz(
 
     fun tocarChuvaPasto() {
         soundPool.play(somChuvaPasto, 0.85f, 0.85f, 1, 0, 1f)
+    }
+
+    fun tocarCaminhaoBoiadeiro() {
+        soundPool.play(somCaminhaoBoiadeiro, 0.95f, 0.95f, 1, 0, 1f)
     }
 
     fun alternarVelocidadeFala(): String {
