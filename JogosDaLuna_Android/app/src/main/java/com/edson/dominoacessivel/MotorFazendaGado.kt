@@ -38,7 +38,7 @@ enum class RacaBovina(
         fatorGmd = 1.0,
         agioFrigorifico = 0.0,
         resistenciaRusticidade = 1.0,
-        precoBaseBezerro = 3200
+        precoBaseBezerro = 2600
     ),
     ANGUS(
         nome = "Angus",
@@ -47,7 +47,7 @@ enum class RacaBovina(
         fatorGmd = 1.12,
         agioFrigorifico = 0.15,
         resistenciaRusticidade = 0.72,
-        precoBaseBezerro = 4100
+        precoBaseBezerro = 3400
     ),
     CRUZAMENTO_F1(
         nome = "Cruzamento F1 Angus com Nelore",
@@ -56,7 +56,7 @@ enum class RacaBovina(
         fatorGmd = 1.18,
         agioFrigorifico = 0.08,
         resistenciaRusticidade = 0.90,
-        precoBaseBezerro = 3700
+        precoBaseBezerro = 3050
     )
 }
 
@@ -66,9 +66,9 @@ enum class FaseProducao(
     val multiplicadorPrecoCompra: Double
 ) {
     CRIA("Cria - Bezerros", 195.0, 1.0),
-    RECRIA("Recria - Garrotes", 300.0, 1.38),
-    ENGORDA("Engorda - Bois", 395.0, 1.78),
-    MATRIZES("Matrizes - Vacas de Cria", 435.0, 1.65)
+    RECRIA("Recria - Garrotes", 300.0, 1.32),
+    ENGORDA("Engorda - Bois", 395.0, 1.58),
+    MATRIZES("Matrizes - Vacas de Cria", 435.0, 1.55)
 }
 
 enum class NivelNutricao(
@@ -82,21 +82,21 @@ enum class NivelNutricao(
         nome = "Pasto com Sal Mineral",
         descricao = "Custo baixo. Excelente na estação das águas; na seca o ganho diminui.",
         ganhoMensalBaseKg = 22.0,
-        custoMensalPorCabeca = 45,
+        custoMensalPorCabeca = 40,
         consumoRacaoMensalPorCabeca = 0
     ),
     SUPLEMENTO_PROTEICO(
         nome = "Suplemento Proteico-Energético",
         descricao = "Mantém bom ganho de peso na seca e evita perda de peso do rebanho.",
         ganhoMensalBaseKg = 31.0,
-        custoMensalPorCabeca = 125,
+        custoMensalPorCabeca = 85,
         consumoRacaoMensalPorCabeca = 1
     ),
     CONFINAMENTO(
         nome = "Confinamento Intensivo",
         descricao = "Engorda rápida em cocho com dieta de alto grão. Requer confinamento construído.",
         ganhoMensalBaseKg = 45.0,
-        custoMensalPorCabeca = 240,
+        custoMensalPorCabeca = 160,
         consumoRacaoMensalPorCabeca = 2
     )
 }
@@ -125,32 +125,32 @@ enum class TipoCaminhaoBoiadeiro(
     TOCO(
         nome = "Caminhão Boiadeiro Toco",
         nivelMinimo = 2,
-        preco = 45_000,
+        preco = 18_000,
         capacidadeCabecas = 10,
-        bonusVendaPercentual = 0.06,
-        descontoCompraPercentual = 0.04,
-        rendaFreteMensal = 600,
-        descricao = "Gaiola para 10 cabeças. Elimina o frete externo (mais 6 por cento na venda), reduz compra em 4 por cento e rende 600 reais por mês."
+        bonusVendaPercentual = 0.08,
+        descontoCompraPercentual = 0.05,
+        rendaFreteMensal = 900,
+        descricao = "Gaiola para 10 cabeças. Elimina o frete externo (mais 8 por cento na venda), reduz compra em 5 por cento e rende 900 reais por mês."
     ),
     TRUCK(
         nome = "Caminhão Boiadeiro Truck",
         nivelMinimo = 3,
-        preco = 95_000,
+        preco = 42_000,
         capacidadeCabecas = 22,
-        bonusVendaPercentual = 0.10,
+        bonusVendaPercentual = 0.12,
         descontoCompraPercentual = 0.10,
-        rendaFreteMensal = 1_500,
-        descricao = "Gaiola para 22 cabeças. Mais 10 por cento de retorno na venda ao frigorífico, 10 por cento de desconto nas compras e 1.500 reais mensais em fretes."
+        rendaFreteMensal = 2_200,
+        descricao = "Gaiola para 22 cabeças. Mais 12 por cento de retorno na venda ao frigorífico, 10 por cento de desconto nas compras e 2.200 reais mensais em fretes."
     ),
     CARRETA_DOIS_ANDARES(
         nome = "Carreta Boiadeira 2 Andares",
         nivelMinimo = 4,
-        preco = 180_000,
+        preco = 85_000,
         capacidadeCabecas = 45,
-        bonusVendaPercentual = 0.14,
+        bonusVendaPercentual = 0.16,
         descontoCompraPercentual = 0.15,
-        rendaFreteMensal = 3_500,
-        descricao = "Logística pesada para 45 cabeças. Mais 14 por cento na venda, 15 por cento de desconto em compras e 3.500 reais mensais de fretes rurais."
+        rendaFreteMensal = 4_500,
+        descricao = "Logística pesada para 45 cabeças. Mais 16 por cento na venda, 15 por cento de desconto em compras e 4.500 reais mensais de fretes rurais."
     )
 }
 
@@ -180,7 +180,7 @@ enum class PropriedadeRural(
         nome = "Fazenda Boa Vista",
         regiao = "Triângulo Mineiro",
         nivelMinimo = 2,
-        preco = 65_000,
+        preco = 48_000,
         piquetesExtras = 2,
         capacidadePorPiquete = 25,
         rendaMensal = 2_200,
@@ -191,7 +191,7 @@ enum class PropriedadeRural(
         nome = "Estância Pantanal",
         regiao = "Mato Grosso do Sul",
         nivelMinimo = 3,
-        preco = 130_000,
+        preco = 95_000,
         piquetesExtras = 2,
         capacidadePorPiquete = 30,
         rendaMensal = 4_800,
@@ -202,7 +202,7 @@ enum class PropriedadeRural(
         nome = "Fazenda Imperial do Cerrado",
         regiao = "Mato Grosso",
         nivelMinimo = 4,
-        preco = 220_000,
+        preco = 160_000,
         piquetesExtras = 3,
         capacidadePorPiquete = 30,
         rendaMensal = 9_000,
@@ -278,10 +278,10 @@ class EstadoFazendaGado {
         const val CUSTO_CONFINAMENTO = 18_000
         const val CUSTO_NOVO_PIQUETE = 14_000
         const val CUSTO_REFORMA_PIQUETE = 2_800
-        const val CUSTO_PACOTE_RACAO = 2_400
+        const val CUSTO_PACOTE_RACAO = 1_200
         const val QTD_PACOTE_RACAO = 20
-        const val CUSTO_TOURO_NELORE = 9_500
-        const val CUSTO_TOURO_ANGUS = 12_500
+        const val CUSTO_TOURO_NELORE = 4_800
+        const val CUSTO_TOURO_ANGUS = 6_500
         const val PESO_MINIMO_ABATE_KG = 450.0
         const val PRECO_ARROBA_MIN = 310
         const val PRECO_ARROBA_MAX = 410
@@ -508,7 +508,7 @@ class EstadoFazendaGado {
         if (touroReprodutor == RacaBovina.ANGUS) total += CUSTO_TOURO_ANGUS
         total += caminhoesComprados.sumOf { it.preco }
         total += fazendasConquistadas.sumOf { it.preco }
-        total += estoqueRacao * 100
+        total += estoqueRacao * 60
         return total
     }
 
@@ -925,7 +925,7 @@ class EstadoFazendaGado {
             } else {
                 val faltante = racaoNecessaria - estoqueRacao
                 estoqueRacao = 0
-                custoMensalTotal += faltante * 160 // compra emergencial mais cara
+                custoMensalTotal += faltante * 85 // compra emergencial mais cara
                 false
             }
 

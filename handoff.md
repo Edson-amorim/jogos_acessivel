@@ -79,7 +79,15 @@
   - **3 Caminhões Boiadeiros** desbloqueados por nível + dinheiro (`Toco` Nv. 2, `Truck` Nv. 3, `Carreta 2 Andares` Nv. 4), com bônus real na venda ao frigorífico, desconto em compras, renda mensal de fretes, som próprio e ilustração no cenário da fazenda.
   - **Expansão de Fazendas** (`Fazenda São João` inicial + `Fazenda Boa Vista` Nv. 2, `Estância Pantanal` Nv. 3 e `Fazenda Imperial do Cerrado` Nv. 4), adicionando piquetes, capacidade, renda mensal e confinamento, além de botão **Continuar Jogando (Modo Império)** após alcançar a vitória.
 - Integrado em `MainActivity.kt` (opção 6 do menu, `TelaJogo.FAZENDA_GADO`, SQLite `FAZENDA_GADO`), `GerenciadorBluetoothDuelo.kt` (`JogoBluetooth.FAZENDA_GADO`) e `TelaBluetoothUniversal.kt`.
-- **TDD + Release validados:** 19 novos testes unitários em **`MotorFazendaGadoTest.kt`** (total **41/41 testes JUnit passando**), `lintVitalRelease` e `assembleRelease` concluídos com sucesso. APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`.
+- **TDD + Release validados:** 23 testes unitários em **`MotorFazendaGadoTest.kt`** (total **45/45 testes JUnit passando**), `lintVitalRelease` e `assembleRelease` concluídos com sucesso. APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`.
+- **Rebalanceamento econômico da Fazenda (Caminhões, Fazendas, Gado, Ração e Touro Reprodutor — TDD):**
+  - Reduzido o custo dos caminhões boiadeiros e melhorado o retorno mensal e bônus de venda para permitir a compra logo após o primeiro ciclo sem zerar o capital de giro:
+    - **Caminhão Boiadeiro Toco (Nv. 2):** de R$ 45.000 para **R$ 18.000**, frete mensal de R$ 600 para **R$ 900**, bônus de venda de 6% para **8%** e desconto de compra de 4% para **5%**.
+    - **Caminhão Boiadeiro Truck (Nv. 3):** de R$ 95.000 para **R$ 42.000**, frete mensal de R$ 1.500 para **R$ 2.200** e bônus de venda de 10% para **12%**.
+    - **Carreta Boiadeira 2 Andares (Nv. 4):** de R$ 180.000 para **R$ 85.000**, frete mensal de R$ 3.500 para **R$ 4.500** e bônus de venda de 14% para **16%**.
+  - Ajustada a escada de preços das fazendas em harmonia com os caminhões: **Fazenda Boa Vista** (R$ 48.000), **Estância Pantanal** (R$ 95.000) e **Fazenda Imperial do Cerrado** (R$ 160.000).
+  - Ajustados os preços de compra de gado (`Nelore` R$ 2.600, `Cruzamento F1` R$ 3.050, `Angus` R$ 3.400; multiplicadores `Recria` 1.32, `Engorda` 1.58, `Matrizes` 1.55) para garantir lucro líquido positivo em todas as fases (Cria, Recria e Engorda).
+  - Reduzidos os custos de **ração/nutrição** e **touro reprodutor**: pacote de 20 sacos de ração de R$ 2.400 para **R$ 1.200** (emergencial de R$ 160 para **R$ 85/saco**; valor em patrimônio ajustado para R$ 60/saco), manutenção mensal de nutrição ajustada (Pasto R$ 40, Suplemento R$ 85, Confinamento R$ 160), **Touro Nelore PO** de R$ 9.500 para **R$ 4.800** e **Touro Angus PO** de R$ 12.500 para **R$ 6.500**.
 
 ---
 

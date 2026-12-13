@@ -422,4 +422,139 @@ class MotorFazendaGadoTest {
         fazenda.avancarMes(sortearEventoAleatorio = false)
         assertFalse(fazenda.exibirTelaVitoria)
     }
+
+    @Test
+    fun balanceamentoCaminhaoTocoDeveSerAcessivelAposPrimeiraVendaSemZerarCaixa() {
+        val fazenda = EstadoFazendaGado()
+        val idLoteInicial = fazenda.lotes.first().id
+
+        // Jogador realista compra 4 bezerros de reposição no início
+        val (okCompraGado, msgCompra) = fazenda.comprarGado(RacaBovina.NELORE, FaseProducao.CRIA, 4, 2)
+        assertTrue(msgCompra, okCompraGado)
+
+        // Avança os meses manejando o lote inicial até ficar pronto para abate (usando suplemento na seca)
+        var meses = 0
+        while (meses < 12) {
+            val lote = fazenda.lotes.first { it.id == idLoteInicial }
+            if (lote.prontoParaAbate()) break
+            if (fazenda.obterEstacaoAtual() == EstacaoAno.SECA && lote.nutricao == NivelNutricao.PASTO_SAL_MINERAL) {
+                fazenda.alterarNutricaoLote(idLoteInicial, NivelNutricao.SUPLEMENTO_PROTEICO)
+            }
+            if (!lote.vacinadoClostridiose) fazenda.vacinarLote(idLoteInicial)
+            if (!lote.vermifugado) fazenda.vermifugarLote(idLoteInicial)
+            fazenda.avancarMes(sortearEventoAleatorio = false)
+            meses++
+        }
+
+        val lotePronto = fazenda.lotes.first { it.id == idLoteInicial }
+        assertTrue("Lote inicial deve atingir peso de abate dentro do primeiro ano", lotePronto.prontoParaAbate())
+
+        val (okVenda, msgVenda) = fazenda.venderLoteFrigorifico(idLoteInicial)
+        assertTrue(msgVenda, okVenda)
+        assertTrue("Primeira venda deve elevar o jogador ao Nível 2", fazenda.nivelPecuarista >= 2)
+
+        // Após a primeira venda, o jogador deve conseguir comprar o Caminhão Toco e manter capital de giro
+        val (okCaminhao, msgCaminhao) = fazenda.comprarCaminhao(TipoCaminhaoBoiadeiro.TOCO)
+        assertTrue("Jogador deve conseguir comprar o Toco após a primeira venda: $msgCaminhao", okCaminhao)
+        assertTrue(
+            "Após comprar o Toco, ainda deve restar capital de giro (>= 10.000 reais). Saldo: ${fazenda.dinheiro}",
+            fazenda.dinheiro >= 10_000
+        )
+    }
+
+    @Test
+    fun balanceamentoEscadaDeCaminhoesDeveTerPrecosProgressivosERetornoAtrativo() {
+        val toco = TipoCaminhaoBoiadeiro.TOCO
+        val truck = TipoCaminhaoBoiadeiro.TRUCK
+        val carreta = TipoCaminhaoBoiadeiro.CARRETA_DOIS_ANDARES
+
+        assertTrue("Preço do Toco deve ser acessível (<= 20.000)", toco.preco <= 20_000)
+        assertTrue("Preço do Truck deve ser equilibrado (<= 45.000)", truck.preco <= 45_000)
+        assertTrue("Preço da Carreta deve ser alcançável (<= 90.000)", carreta.preco <= 90_000)
+        assertTrue(toco.preco < truck.preco && truck.preco < carreta.preco)
+
+        // Retorno apenas pelos fretes mensais não deve passar de 24 meses
+        TipoCaminhaoBoiadeiro.entries.forEach { caminhao ->
+            val mesesRetornoFrete = caminhao.preco.toDouble() / caminhao.rendaFreteMensal.toDouble()
+            assertTrue(
+                "${caminhao.nome} deve ter retorno de frete em até 24 meses (atual: $mesesRetornoFrete)",
+                mesesRetornoFrete <= 24.0
+            )
+        }
+    }
+
+    @Test
+    fun balanceamentoCompraEEngordaDeGadoDeveDarLucroLiquidoEmTodasAsFases() {
+        val fazenda = EstadoFazendaGado()
+        fazenda.precoArroba = 350
+
+        val fasesEngorda = listOf(
+            Triple(FaseProducao.CRIA, 10, 950),
+            Triple(FaseProducao.RECRIA, 6, 650),
+            Triple(FaseProducao.ENGORDA, 3, 900)
+        )
+
+        for (raca in RacaBovina.entries) {
+            for ((fase, _, custoManejoEstimado) in fasesEngorda) {
+                val precoCompra = fazenda.precoCompraPorCabeca(raca, fase)
+                val boiPronto = LoteGado(
+                    id = 500,
+                    nome = "Teste Margem",
+                    raca = raca,
+                    fase = FaseProducao.ENGORDA,
+                    cabecas = 1,
+                    pesoMedioKg = 495.0,
+                    saude = 100,
+                    vacinadoClostridiose = true,
+                    vermifugado = true,
+                    nutricao = NivelNutricao.SUPLEMENTO_PROTEICO,
+                    piqueteId = 1
+                )
+                val valorVenda = fazenda.valorEstimadoLote(boiPronto)
+                val lucroLiquido = valorVenda - precoCompra - custoManejoEstimado
+                assertTrue(
+                    "Raça ${raca.nome} em ${fase.nome} deve gerar lucro líquido >= 800 reais (atual: $lucroLiquido; compra=$precoCompra, venda=$valorVenda)",
+                    lucroLiquido >= 800
+                )
+            }
+        }
+    }
+
+    @Test
+    fun balanceamentoRacaoETouroReprodutorDevemTerCustosAcessiveis() {
+        assertTrue(
+            "Pacote de 20 sacos de ração deve custar no máximo 1.400 reais (atual: ${EstadoFazendaGado.CUSTO_PACOTE_RACAO})",
+            EstadoFazendaGado.CUSTO_PACOTE_RACAO <= 1_400
+        )
+        assertTrue(
+            "Touro Nelore PO deve custar no máximo 5.500 reais (atual: ${EstadoFazendaGado.CUSTO_TOURO_NELORE})",
+            EstadoFazendaGado.CUSTO_TOURO_NELORE <= 5_500
+        )
+        assertTrue(
+            "Touro Angus PO deve custar no máximo 7.000 reais (atual: ${EstadoFazendaGado.CUSTO_TOURO_ANGUS})",
+            EstadoFazendaGado.CUSTO_TOURO_ANGUS <= 7_000
+        )
+        assertTrue(EstadoFazendaGado.CUSTO_TOURO_NELORE < EstadoFazendaGado.CUSTO_TOURO_ANGUS)
+        assertTrue(NivelNutricao.SUPLEMENTO_PROTEICO.custoMensalPorCabeca <= 95)
+        assertTrue(NivelNutricao.CONFINAMENTO.custoMensalPorCabeca <= 180)
+
+        val fazenda = EstadoFazendaGado()
+        val patrimonioAntes = fazenda.calcularPatrimonioTotal()
+        val caixaInicial = fazenda.dinheiro
+
+        val (okRacao, msgRacao) = fazenda.comprarRacaoSilagem()
+        assertTrue(msgRacao, okRacao)
+        assertTrue(
+            "Comprar ração não deve inflar o patrimônio artificialmente",
+            fazenda.calcularPatrimonioTotal() <= patrimonioAntes
+        )
+
+        val (okTouro, msgTouro) = fazenda.comprarTouroReprodutor(RacaBovina.NELORE)
+        assertTrue(msgTouro, okTouro)
+        val gastoTotal = caixaInicial - fazenda.dinheiro
+        assertTrue(
+            "Comprar um pacote de ração e um Touro Nelore PO juntos deve custar no máximo 25% do caixa inicial (gasto: $gastoTotal)",
+            gastoTotal <= (caixaInicial * 0.25).toInt()
+        )
+    }
 }
