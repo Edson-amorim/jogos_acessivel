@@ -89,6 +89,28 @@
   - Ajustados os preços de compra de gado (`Nelore` R$ 2.600, `Cruzamento F1` R$ 3.050, `Angus` R$ 3.400; multiplicadores `Recria` 1.32, `Engorda` 1.58, `Matrizes` 1.55) para garantir lucro líquido positivo em todas as fases (Cria, Recria e Engorda).
   - Reduzidos os custos de **ração/nutrição** e **touro reprodutor**: pacote de 20 sacos de ração de R$ 2.400 para **R$ 1.200** (emergencial de R$ 160 para **R$ 85/saco**; valor em patrimônio ajustado para R$ 60/saco), manutenção mensal de nutrição ajustada (Pasto R$ 40, Suplemento R$ 85, Confinamento R$ 160), **Touro Nelore PO** de R$ 9.500 para **R$ 4.800** e **Touro Angus PO** de R$ 12.500 para **R$ 6.500**.
 
+### 2.5 Adequação Fiel do Yu-Gi-Oh! às Regras Oficiais Konami / Speed Duel (TDD)
+- **Arquivos atualizados:** `MotorYugioh.kt`, `TelaYugiohLuna.kt` e `MotorYugiohTest.kt` (**25 testes JUnit novos/atualizados; total geral do app: 60/60 testes passando**).
+- **Estrutura de Duelo, Turnos, Fases e Deck (Speed Duel oficial):**
+  - 4000 LP, **4 cartas** na mão inicial (Turno 1 sem compra e sem Fase de Batalha), contagem individual de turnos (Turno 1 Jogador, Turno 2 Oponente, Turno 3 Jogador...).
+  - Fases oficiais do turno (`FASE_PRINCIPAL`, `FASE_BATALHA`, `FASE_FINAL`): ao atacar entra na Fase de Batalha e bloqueia ações da Fase Principal (Speed Duel sem Main Phase 2).
+  - **Limite máximo de 6 cartas na mão** na Fase Final (descarte automático do excesso ao cemitério).
+  - **Deck Principal de 20 a 30 cartas** (antes aceitava mínimo 12), **1 cópia** para cada uma das 5 peças do Exodia (Limited = 1), máximo **3 cópias** para demais cartas e **Deck Adicional (Extra Deck)** separado para os 4 Monstros de Fusão (removidos dos decks principais e do gerador aleatório da Luna).
+- **Campo, Zonas, Tributos e Invocações:**
+  - Proibição de substituir monstro com as 3 Zonas de Monstro cheias (só abre espaço via Tributo ou Fusão usando material em campo).
+  - **3 Zonas de Magia/Armadilha** (sem substituição ilegal) + **1 Zona de Magia de Campo**; Armadilhas registram `turnoColocada` e nunca ativam no mesmo turno em que foram baixadas.
+  - Tributos oficiais: Níveis 1–4 = 0, 5–6 = 1, 7+ = 2; **3 tributos** apenas para os 3 Deuses Egípcios (que não podem ser Baixados em Defesa oculta).
+  - Invocação-Especial (Fusão, Renascimento, Dragão Cibernético, Lava Golem) entra **sempre face para cima**; Invocação-Virar (Flip Summon) revela monstro oculto e dispara efeitos contínuos e Buraco Armadilha.
+- **Armadilhas, Magias, Combate e Efeitos Oficiais:**
+  - **Buraco Armadilha (Trap Hole)** agora ativa na Invocação-Normal ou Invocação-Virar (ATK >= 1000), e não na batalha nem em Invocação-Especial.
+  - **Kuriboh** descartado da mão durante o cálculo de dano anula todo o dano de batalha.
+  - **Raigeki** destrói **todos** os monstros do oponente; **Espadas da Luz Reveladora** dura **3 turnos** do oponente e revela todos os ocultos (tanto jogador quanto IA); **Hinotama** renomeada corretamente (500 de dano); **Limiter Removal** dobra ATK de Máquinas e destrói na End Phase; **Controlador de Inimigos** muda posição de batalha; **Arranha-Céu** é Magia de Campo (+1000 ATK para Herói Elemental apenas durante cálculo de dano contra ATK maior); **Mundo Toon** custa 1000 LP e permite ataque direto Toon.
+  - **Parede de Espelhos** contínua (metade do ATK apenas no combate, manutenção 2000 LP na Standby Phase); **Máscara da Fraqueza** (-700 ATK até End Phase); **Tabuleiro do Destino** simétrico com 5 letras `F-I-N-A-L`.
+  - **Deuses Egípcios oficiais:** Slifer (ATK/DEF dinâmico = `1000 × cartas na mão` e `-2000 ATK` em invocações rivais em Ataque, destruindo se chegar a 0), Obelisco (não-alvo, tributa 2 outros monstros para destruir todos do rival sem atacar no turno), O Dragão Alado de Rá (paga LP até 100 para ganhar ATK/DEF, sem Invocação Especial, paga 1000 LP para destruir 1 monstro); Slifer/Obelisco revividos vão ao cemitério na End Phase.
+  - **Efeitos contínuos e de ignição corrigidos:** Feiticeira Negra (+300 dinâmico por Mago Negro em ambos cemitérios), Buster Blader (+500 dinâmico por Dragão no campo/cemitério rival), Senhor dos Dragões (protege Dragões de alvos), Dragão Cibernético (Invocação Especial da mão), Lava Golem (tributa 2 do oponente e causa 1000 de dano na Standby Phase), Mago do Tempo (apenas face para cima), Dragão Revólver (3 moedas, 2+ caras destrói alvo).
+  - **Receitas oficiais de Fusão:** Dragão Branco Supremo (3 Dragões Brancos), Dragão Cibernético Final (3 Dragões Cibernéticos), Rei Ojama (Ojama Amarelo + Preto + Verde), Dragão Caveira Negro (Rei Caveira + Dragão Negro).
+  - **Escolha de atacante e alvo do ataque** acessível na tela da Arena (além de botões de Ataque Direto Toon e habilidades de Ignição). IA e Bluetooth unificados com o motor oficial.
+
 ---
 
 ## 3. Pendências e Próximos Passos (Consultar o Usuário Antes de Executar)

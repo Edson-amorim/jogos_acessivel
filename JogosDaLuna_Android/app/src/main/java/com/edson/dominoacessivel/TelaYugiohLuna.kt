@@ -143,36 +143,45 @@ class EstadoYugiohLuna {
                 partidaAtual?.let { p ->
                     val carta = CatalogoYugiohLuna.buscarCartaPorId(idCarta)
                     if (carta.tipo == TipoCartaYugioh.MONSTRO) {
-                        if (p.monstrosOponente.size >= 3) {
-                            val antigo = p.monstrosOponente.removeAt(0)
-                            p.cemiterioOponente.add(antigo.cartaBase)
+                        if (p.monstrosOponente.size < PartidaYugiohLuna.MAX_ZONAS_MONSTRO) {
+                            val novoOp = MonstroEmCampoYugioh(
+                                cartaBase = carta,
+                                atkAtual = carta.atk,
+                                defAtual = carta.def,
+                                emAtaque = atk,
+                                oculto = !atk,
+                                invocadoNesteTurno = true,
+                                mudouPosicaoNesteTurno = true
+                            )
+                            p.monstrosOponente.add(novoOp)
+                            p.recalcularEfeitosContinuos()
+                            audioVoz.tocarConfirmar()
+                            val msg = if (atk) {
+                                "${p.nomeOponente} invocou ${carta.nome} em Posição de Ataque (${novoOp.atkAtual} ATK) via Bluetooth!"
+                            } else {
+                                "${p.nomeOponente} baixou um monstro oculto em Posição de Defesa via Bluetooth!"
+                            }
+                            ultimaNarracao = msg
+                            audioVoz.falar(msg, interromper = true)
+                            checarVitoriaOuDerrota(p, audioVoz)
                         }
-                        val novoOp = MonstroEmCampoYugioh(carta, carta.atk, carta.def, atk, !atk)
-                        val efeitoTxt = if (atk) p.aplicarEfeitoInvocacao(novoOp, doJogador = false) else ""
-                        p.monstrosOponente.add(novoOp)
-                        audioVoz.tocarConfirmar()
-                        val msg = if (atk) {
-                            "${p.nomeOponente} invocou ${carta.nome} em Posição de Ataque (${novoOp.atkAtual} ATK) via Bluetooth!$efeitoTxt"
-                        } else {
-                            "${p.nomeOponente} colocou um monstro oculto em Posição de Defesa via Bluetooth!"
-                        }
-                        ultimaNarracao = msg
-                        audioVoz.falar(msg, interromper = true)
-                        checarVitoriaOuDerrota(p, audioVoz)
                     } else if (carta.tipo == TipoCartaYugioh.ARMADILHA) {
-                        p.armadilhaOponente?.let { p.cemiterioOponente.add(it) }
-                        p.armadilhaOponente = carta
-                        audioVoz.tocarConfirmar()
-                        val msg = "${p.nomeOponente} colocou uma Armadilha virada para baixo."
-                        ultimaNarracao = msg
-                        audioVoz.falar(msg, interromper = true)
+                        if (p.zonasMagiaArmadilhaOponente.size < PartidaYugiohLuna.MAX_ZONAS_MAGIA_ARMADILHA) {
+                            p.zonasMagiaArmadilhaOponente.add(
+                                CartaBackrowEmCampoYugioh(carta = carta, oculta = true, turnoColocada = p.turnoNumero)
+                            )
+                            audioVoz.tocarConfirmar()
+                            val msg = "${p.nomeOponente} baixou uma Armadilha virada para baixo."
+                            ultimaNarracao = msg
+                            audioVoz.falar(msg, interromper = true)
+                        }
                     }
                     versao++
                 }
             }
             "ATACAR" -> {
                 partidaAtual?.let { p ->
-                    val mOp = p.monstrosOponente.firstOrNull { it.emAtaque }
+                    val mOp = p.monstrosOponente.firstOrNull { it.emAtaque && !it.jaAtacouNesteTurno }
                     if (mOp != null) {
                         val res = p.resolverAtaqueOponente(mOp)
                         if (res.sucesso) {
@@ -189,22 +198,20 @@ class EstadoYugiohLuna {
             }
             "PASSAR" -> {
                 partidaAtual?.let { p ->
-                    p.turnoNumero++
-                    p.vezDoJogador = true
-                    p.invocacaoNormalUsadaNoTurno = false
-                    p.monstrosJogador.forEach {
-                        it.jaAtacouNesteTurno = false
-                        it.mudouPosicaoNesteTurno = false
-                        it.usouEfeitoNesteTurno = false
+                    val resFim = p.encerrarTurnoAtual()
+                    if (p.dueloEncerrado) {
+                        checarVitoriaOuDerrota(p, audioVoz)
+                        versao++
+                        return
                     }
-                    val c = p.comprarCarta(paraJogador = true)
+                    val resProx = p.iniciarProximoTurno()
                     if (p.checarVitoriaExodia() || p.dueloEncerrado) {
                         checarVitoriaOuDerrota(p, audioVoz)
                         versao++
                         return
                     }
-                    val txt = c?.let { "Você comprou ${it.nome}." } ?: ""
-                    val msg = "${p.nomeOponente} encerrou a vez. Turno ${p.turnoNumero}: Sua vez! $txt"
+                    val extras = listOf(resFim.mensagem, resProx.mensagem).filter { it.isNotBlank() }.joinToString(" ")
+                    val msg = "${p.nomeOponente} encerrou o turno. Turno ${p.turnoNumero} (${p.faseAtual.nomeExibicao}): Sua vez! $extras"
                     ultimaNarracao = msg
                     audioVoz.tocarConfirmar()
                     audioVoz.falar(msg, interromper = true)
@@ -243,24 +250,36 @@ class EstadoYugiohLuna {
     }
 
     fun adicionarCartaAoDeck(carta: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
-        val copias = contarCopiasNoDeck(carta.id)
-        if (copias >= 3) {
+        if (carta.ehFusao || carta.limiteCopiasNoDeck == 0) {
             audioVoz.tocarErro()
-            val msg = "Limite máximo de 3 cópias de ${carta.nome} atingido."
+            val msg = "Regra oficial: ${carta.nome} é um Monstro de Fusão e pertence automaticamente ao Deck Adicional, nunca ao Deck Principal."
             ultimaNarracao = msg
             audioVoz.falar(msg, interromper = true)
             return
         }
-        if (idsCartasDeckPersonalizado.size >= 30) {
+        val copias = contarCopiasNoDeck(carta.id)
+        val limite = carta.limiteCopiasNoDeck
+        if (copias >= limite) {
             audioVoz.tocarErro()
-            val msg = "Seu Deck já está com o limite máximo de 30 cartas. Remova uma carta antes."
+            val msg = if (limite == 1) {
+                "Regra oficial: ${carta.nome} é uma carta Limitada a no máximo 1 cópia por Deck."
+            } else {
+                "Regra oficial: limite máximo de $limite cópias de ${carta.nome} atingido."
+            }
+            ultimaNarracao = msg
+            audioVoz.falar(msg, interromper = true)
+            return
+        }
+        if (idsCartasDeckPersonalizado.size >= PartidaYugiohLuna.MAX_CARTAS_DECK) {
+            audioVoz.tocarErro()
+            val msg = "Regra oficial: seu Deck Principal já atingiu o limite máximo de ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas. Remova uma carta antes."
             ultimaNarracao = msg
             audioVoz.falar(msg, interromper = true)
             return
         }
         idsCartasDeckPersonalizado.add(carta.id)
         audioVoz.tocarConfirmar()
-        val msg = "Adicionada 1 cópia de ${carta.nome}. Agora você tem ${copias + 1} cópia(s) no Deck (${idsCartasDeckPersonalizado.size} cartas no total)."
+        val msg = "Adicionada 1 cópia de ${carta.nome}. Agora você tem ${copias + 1} de $limite cópia(s) permitida(s) (${idsCartasDeckPersonalizado.size} cartas no Deck Principal)."
         ultimaNarracao = msg
         audioVoz.falar(msg, interromper = true)
         versao++
@@ -275,9 +294,9 @@ class EstadoYugiohLuna {
             audioVoz.falar(msg, interromper = true)
             return
         }
-        if (idsCartasDeckPersonalizado.size <= 12) {
+        if (idsCartasDeckPersonalizado.size <= PartidaYugiohLuna.MIN_CARTAS_DECK) {
             audioVoz.tocarErro()
-            val msg = "O Deck precisa ter pelo menos 12 cartas para iniciar o duelo."
+            val msg = "Regra oficial Speed Duel: o Deck Principal precisa ter no mínimo ${PartidaYugiohLuna.MIN_CARTAS_DECK} cartas para iniciar o duelo."
             ultimaNarracao = msg
             audioVoz.falar(msg, interromper = true)
             return
@@ -324,8 +343,8 @@ class EstadoYugiohLuna {
         }
 
         val msg = "É hora do Duelo! Duelista $nomeJogador (${deckJogInfo.personagem}) contra ${deckOpInfo.personagem}! " +
-            "Ambos começam com 4000 Pontos de Vida e 5 cartas na mão. " +
-            "Turno 1: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
+            "Regras oficiais Speed Duel: ambos começam com 4000 Pontos de Vida e 4 cartas na mão. No Turno 1 você não compra carta e não há Fase de Batalha. " +
+            "Turno 1, Fase Principal: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
         ultimaNarracao = msg
         audioVoz.tocarConfirmar()
         audioVoz.falar(msg, interromper = true)
@@ -560,76 +579,51 @@ class EstadoYugiohLuna {
         emAtaque: Boolean,
         audioVoz: GerenciadorAudioVoz
     ) {
-        if (p.invocacaoNormalUsadaNoTurno) {
+        val res = p.invocarMonstroNormalOuBaixar(paraJogador = true, indiceMao = idxMao, emAtaque = emAtaque)
+        if (!res.sucesso) {
             audioVoz.tocarErro()
-            val msg = "Você já realizou uma Invocação Normal neste turno. Ataque com seu monstro ou passe o turno."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            versao++
             return
         }
 
-        val tributos = carta.tributosNecessarios
-        var txtTributo = ""
-        if (tributos > 0) {
-            if (p.monstrosJogador.size < tributos) {
-                audioVoz.tocarErro()
-                val msg = "Tributo insuficiente! ${carta.nome} é de Nível ${carta.nivel} e exige $tributos monstro(s) em campo como Tributo! Seu campo tem apenas ${p.monstrosJogador.size} monstro(s) no momento. Invoque primeiro monstros de nível 1 a 4 para acumular os tributos necessários."
-                ultimaNarracao = msg
-                audioVoz.falar(msg, interromper = true)
-                return
-            }
-            val sacrificados = mutableListOf<String>()
-            repeat(tributos) {
-                val sacrificado = p.monstrosJogador.removeAt(0)
-                p.cemiterioJogador.add(sacrificado.cartaBase)
-                sacrificados.add(sacrificado.cartaBase.nome)
-            }
-            txtTributo = "Tributo de $tributos monstro(s) realizado com sucesso! Você ofereceu ${sacrificados.joinToString(" e ")} como Tributo na arena! "
-        } else if (p.monstrosJogador.size >= 3) {
-            // Limite de até 3 monstros no campo (regras oficiais de Speed Duel). Substitui o mais antigo.
-            val antigo = p.monstrosJogador.removeAt(0)
-            p.cemiterioJogador.add(antigo.cartaBase)
-            txtTributo = "${antigo.cartaBase.nome} foi enviado ao cemitério para abrir espaço na arena. "
-        }
-
-        p.maoJogador.removeAt(idxMao)
-        if (p.maoJogador.isNotEmpty()) {
-            p.indiceCartaMaoSelecionada = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
-        } else {
-            p.indiceCartaMaoSelecionada = 0
-        }
-
-        val novoMonstro = MonstroEmCampoYugioh(
-            cartaBase = carta,
-            atkAtual = carta.atk,
-            defAtual = carta.def,
-            emAtaque = emAtaque,
-            oculto = !emAtaque,
-            mudouPosicaoNesteTurno = true // Regra oficial: não pode mudar de posição no turno em que foi invocado
-        )
-
-        val txtEfeito = if (emAtaque) p.aplicarEfeitoInvocacao(novoMonstro, doJogador = true) else ""
-        if (carta.codigoEfeito in setOf("DEUS_SLIFER", "DEUS_OBELISCO", "DRAGAO_RA")) {
-            audioVoz.tocarAplausos()
-        }
-
-        p.monstrosJogador.add(novoMonstro)
-        p.invocacaoNormalUsadaNoTurno = true
         if (modoJogo == ModoJogoYugioh.DUELO_BLUETOOTH) {
             gerenciadorBluetooth?.enviarComando("JOGAR:${carta.id}:$emAtaque")
         }
-        audioVoz.tocarConfirmar()
+        if (res.somAplausos) audioVoz.tocarAplausos()
+        if (res.somNegativo) audioVoz.tocarDerrota() else audioVoz.tocarConfirmar()
 
         val tipoAcao = if (carta.tributosNecessarios > 0) "INVOCACAO_TRIBUTO" else "MONSTRO_INVOCADO"
         bancoDados?.registrarJogadaJogador(tipoAcao, carta.id, carta.nome, p.turnoNumero)
 
-        val modoTxt = if (emAtaque) {
-            "invocado em Posição de Ataque com ${novoMonstro.atkAtual} pontos"
-        } else {
-            "colocado oculto em Posição de Defesa com ${novoMonstro.defAtual} pontos"
-        }
+        val msg = "${res.mensagem} " + obterTextoMaoAtualizada(p)
+        ultimaNarracao = msg
+        audioVoz.falar(msg, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
 
-        val msg = "$txtTributo${carta.nome} foi $modoTxt!$txtEfeito " + obterTextoMaoAtualizada(p)
+    fun invocarEspecialCartaSelecionada(emAtaque: Boolean, audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        if (!p.vezDoJogador || p.dueloEncerrado || p.maoJogador.isEmpty()) return
+        val idx = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
+        val carta = p.maoJogador[idx]
+        val res = when (carta.codigoEfeito) {
+            "CYBER_DRAGON" -> p.invocarEspecialDragaoCibernetico(paraJogador = true, indiceMao = idx, emAtaque = emAtaque)
+            "LAVA_GOLEM" -> p.invocarEspecialLavaGolem(paraJogador = true, indiceMao = idx, emAtaque = emAtaque)
+            else -> ResultadoAcaoYugioh(false, "${carta.nome} não possui condição de Invocação-Especial da mão.")
+        }
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            versao++
+            return
+        }
+        audioVoz.tocarAcerto()
+        bancoDados?.registrarJogadaJogador("INVOCACAO_ESPECIAL", carta.id, carta.nome, p.turnoNumero)
+        val msg = "${res.mensagem} " + obterTextoMaoAtualizada(p)
         ultimaNarracao = msg
         audioVoz.falar(msg, interromper = true)
         checarVitoriaOuDerrota(p, audioVoz)
@@ -642,140 +636,25 @@ class EstadoYugiohLuna {
         carta: CartaYugioh,
         audioVoz: GerenciadorAudioVoz
     ) {
-        if (carta.codigoEfeito == "MAGIA_POLIMERIZACAO") {
-            val fusoes = p.obterFusoesPossiveisJogador()
-            if (fusoes.isEmpty()) {
-                audioVoz.tocarErro()
-                val msg = "Polimerização ativada, mas você não possui os monstros materiais necessários na mão ou no campo para nenhuma fusão no momento."
-                ultimaNarracao = msg
-                audioVoz.falar(msg, interromper = true)
-                return
-            }
-            executarFusaoJogador(fusoes.first(), emAtaque = true, audioVoz = audioVoz)
+        val res = p.ativarMagia(paraJogador = true, indiceMao = idxMao, indiceAlvo = p.indiceAlvoAtaqueSelecionado)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            versao++
             return
         }
-
-        // Valida pré-condições antes de remover a magia da mão
-        when (carta.codigoEfeito) {
-            "MAGIA_BURACO_NEGRO" -> if (p.monstrosJogador.isEmpty() && p.monstrosOponente.isEmpty()) {
-                audioVoz.tocarErro()
-                audioVoz.falar("Não há monstros no campo para destruir com Buraco Negro.", interromper = true)
-                return
-            }
-            "MAGIA_RAIGEKI" -> if (p.monstrosOponente.isEmpty()) {
-                audioVoz.tocarErro()
-                audioVoz.falar("${p.nomeOponente} não tem monstro em campo para destruir com Raigeki.", interromper = true)
-                return
-            }
-            "MAGIA_RENASCIMENTO" -> {
-                val temMonstroCemiterio = (p.cemiterioJogador + p.cemiterioOponente).any { it.tipo == TipoCartaYugioh.MONSTRO }
-                if (!temMonstroCemiterio) {
-                    audioVoz.tocarErro()
-                    audioVoz.falar("Ainda não há monstros nos cemitérios para reviver.", interromper = true)
-                    return
-                }
-            }
-            "MAGIA_EQUIP_ATK", "MAGIA_SKYSCRAPER" -> if (p.monstrosJogador.isEmpty()) {
-                audioVoz.tocarErro()
-                audioVoz.falar("Você precisa ter um monstro no seu campo para ativar ${carta.nome}.", interromper = true)
-                return
-            }
-            "MAGIA_CONTROLE_KAIBA" -> if (p.monstrosOponente.isEmpty()) {
-                audioVoz.tocarErro()
-                audioVoz.falar("${p.nomeOponente} não tem monstro em campo para controlar.", interromper = true)
-                return
-            }
-        }
-
-        // Remove a carta de magia da mão e envia ao cemitério ANTES de comprar novas cartas (evita índice inválido no Pote da Ganância)
-        p.maoJogador.removeAt(idxMao)
-        p.cemiterioJogador.add(carta)
         bancoDados?.registrarJogadaJogador("MAGIA_USADA", carta.id, carta.nome, p.turnoNumero)
-
-        var msgEfeito = ""
-        when (carta.codigoEfeito) {
-            "MAGIA_BURACO_NEGRO" -> {
-                p.aplicarBuracoNegro()
-                msgEfeito = "Magia Buraco Negro ativada! Todos os monstros da arena foram destruídos!"
-            }
-            "MAGIA_RAIGEKI" -> {
-                val destruido = p.aplicarRaigeki(contraOponente = true)
-                msgEfeito = "Magia Raigeki ativada! O relâmpago destruiu ${destruido?.cartaBase?.nome ?: "o monstro"} de ${p.nomeOponente}!"
-            }
-            "MAGIA_RENASCIMENTO" -> {
-                val revivido = p.aplicarRenascimentoDoMonstro(paraJogador = true)
-                msgEfeito = if (revivido != null) {
-                    "Magia Renascimento do Monstro ativada! Você reviveu ${revivido.cartaBase.nome} com ${revivido.atkAtual} de Ataque!"
-                } else {
-                    "Renascimento do Monstro não encontrou alvos."
-                }
-            }
-            "MAGIA_POTE" -> {
-                val c1 = p.comprarCarta(paraJogador = true)
-                val c2 = if (!p.dueloEncerrado) p.comprarCarta(paraJogador = true) else null
-                val nomes = listOfNotNull(c1?.nome, c2?.nome).joinToString(" e ")
-                msgEfeito = "Pote da Ganância ativado! Você comprou: $nomes."
-                bancoDados?.registrarJogadaJogador("COMPRA_RAPIDA", 24, "Pote da Ganância", p.turnoNumero)
-            }
-            "MAGIA_ESPADAS" -> {
-                val revelados = p.aplicarEspadasDaLuz(doJogador = true)
-                val revTxt = if (revelados.isNotEmpty()) {
-                    " Monstro(s) oculto(s) de ${p.nomeOponente} revelado(s): ${revelados.joinToString(", ")}!"
-                } else {
-                    ""
-                }
-                msgEfeito = "Espadas da Luz Reveladora ativadas!$revTxt ${p.nomeOponente} está impedido de atacar por 2 turnos!"
-            }
-            "MAGIA_HINOTAMA" -> {
-                p.lpOponente = (p.lpOponente - 600).coerceAtLeast(0)
-                msgEfeito = "Chama Final de Hinotama ativada! Causou 600 de dano direto a ${p.nomeOponente}! LP de ${p.nomeOponente}: ${p.lpOponente}."
-            }
-            "MAGIA_EQUIP_ATK" -> {
-                val mJog = p.monstrosJogador.maxBy { it.atkAtual }
-                mJog.atkAtual += 500
-                mJog.defAtual += 500
-                msgEfeito = "Magia de Equipamento ativada! ${mJog.cartaBase.nome} ganhou 500 pontos e agora tem ${mJog.atkAtual} de Ataque e ${mJog.defAtual} de Defesa!"
-            }
-            "MAGIA_CURA" -> {
-                p.lpJogador += 1000
-                msgEfeito = "Poção Suprema da Luna ativada! Você recuperou 1000 Pontos de Vida! Seus LP: ${p.lpJogador}."
-            }
-            "MAGIA_CONTROLE_KAIBA" -> {
-                val mOp = p.monstrosOponente.maxBy { it.atkAtual }
-                mOp.atkAtual = (mOp.atkAtual - 600).coerceAtLeast(0)
-                msgEfeito = "Controlador de Inimigos de Kaiba ativado! O Ataque de ${mOp.cartaBase.nome} foi reduzido em 600 pontos (Novo ATK: ${mOp.atkAtual})!"
-            }
-            "MAGIA_MUNDO_TOON" -> {
-                p.lpJogador += 800
-                p.monstrosJogador.forEach { it.atkAtual += 300 }
-                msgEfeito = "Mundo Toon aberto! Você recuperou 800 Pontos de Vida e seus monstros em campo ganharam 300 de Ataque!"
-            }
-            "MAGIA_PESADELO_MARIK" -> {
-                p.lpOponente = (p.lpOponente - 800).coerceAtLeast(0)
-                msgEfeito = "Pesadelo de Marik ativado! Chamas das trevas causaram 800 de dano direto a ${p.nomeOponente}! LP de ${p.nomeOponente}: ${p.lpOponente}."
-            }
-            "MAGIA_SKYSCRAPER" -> {
-                p.monstrosJogador.forEach {
-                    it.atkAtual += 600
-                    it.defAtual += 600
-                }
-                msgEfeito = "Arranha-Céu da Cidade ativado! Seus monstros em campo receberam 600 de Ataque e Defesa!"
-            }
+        if (carta.id == 24) {
+            bancoDados?.registrarJogadaJogador("COMPRA_RAPIDA", 24, "Pote da Ganância", p.turnoNumero)
         }
-
-        if (p.maoJogador.isNotEmpty()) {
-            p.indiceCartaMaoSelecionada = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
-        } else {
-            p.indiceCartaMaoSelecionada = 0
-        }
-
         if (checarVitoriaOuDerrota(p, audioVoz)) {
             versao++
             return
         }
-
+        if (res.somAplausos) audioVoz.tocarAplausos()
         audioVoz.tocarAcerto()
-        val narracaoMagia = "$msgEfeito " + obterTextoMaoAtualizada(p)
+        val narracaoMagia = "${res.mensagem} " + obterTextoMaoAtualizada(p)
         ultimaNarracao = narracaoMagia
         audioVoz.falar(narracaoMagia, interromper = true)
         versao++
@@ -787,20 +666,20 @@ class EstadoYugiohLuna {
         carta: CartaYugioh,
         audioVoz: GerenciadorAudioVoz
     ) {
-        p.armadilhaJogador?.let { p.cemiterioJogador.add(it) }
-        p.armadilhaJogador = carta
-        p.maoJogador.removeAt(idxMao)
+        val res = p.baixarArmadilha(paraJogador = true, indiceMao = idxMao)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            versao++
+            return
+        }
         bancoDados?.registrarJogadaJogador("ARMADILHA_POSTA", carta.id, carta.nome, p.turnoNumero)
         if (modoJogo == ModoJogoYugioh.DUELO_BLUETOOTH) {
             gerenciadorBluetooth?.enviarComando("JOGAR:${carta.id}:false")
         }
-        if (p.maoJogador.isNotEmpty()) {
-            p.indiceCartaMaoSelecionada = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
-        } else {
-            p.indiceCartaMaoSelecionada = 0
-        }
         audioVoz.tocarConfirmar()
-        val msg = "Armadilha ${carta.nome} colocada virada para baixo no seu campo! " + obterTextoMaoAtualizada(p)
+        val msg = "${res.mensagem} " + obterTextoMaoAtualizada(p)
         ultimaNarracao = msg
         audioVoz.falar(msg, interromper = true)
         versao++
@@ -817,21 +696,51 @@ class EstadoYugiohLuna {
         val m = p.obterProximoMonstroMudarPosicaoJogador()
         if (m == null) {
             audioVoz.tocarErro()
-            audioVoz.falar("Regra oficial de Yu-Gi-Oh: Todos os seus monstros em campo foram invocados, já atacaram ou já mudaram de posição neste turno.", interromper = true)
+            val msg = "Regra oficial de Yu-Gi-Oh!: Todos os seus monstros em campo foram invocados, já atacaram ou já mudaram de posição neste turno."
+            ultimaNarracao = msg
+            audioVoz.falar(msg, interromper = true)
             return
         }
-        m.emAtaque = !m.emAtaque
-        m.oculto = false
-        m.mudouPosicaoNesteTurno = true
-        audioVoz.tocarNavegar()
-        val novaPos = if (m.emAtaque) "Posição de Ataque (${m.atkAtual} ATK)" else "Posição de Defesa (${m.defAtual} DEF)"
-        val msg = "${m.cartaBase.nome} mudou para $novaPos."
+        val res = p.mudarPosicaoMonstro(paraJogador = true, monstro = m)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        if (res.somNegativo) audioVoz.tocarDerrota() else audioVoz.tocarNavegar()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun alternarAtacanteJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val elegiveis = p.monstrosJogador.filter { it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
+        if (elegiveis.size <= 1) return
+        p.indiceAtacanteSelecionado = (p.indiceAtacanteSelecionado + 1) % elegiveis.size
+        val escolhido = elegiveis[p.indiceAtacanteSelecionado]
+        val msg = "Atacante selecionado: ${escolhido.cartaBase.nome} com ${escolhido.atkAtual} de Ataque."
         ultimaNarracao = msg
+        audioVoz.tocarNavegar()
         audioVoz.falar(msg, interromper = true)
         versao++
     }
 
-    fun atacarComMonstroJogador(audioVoz: GerenciadorAudioVoz) {
+    fun alternarAlvoAtaqueOponente(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        if (p.monstrosOponente.size <= 1) return
+        p.indiceAlvoAtaqueSelecionado = (p.indiceAlvoAtaqueSelecionado + 1) % p.monstrosOponente.size
+        val alvo = p.monstrosOponente[p.indiceAlvoAtaqueSelecionado]
+        val msg = "Alvo de ataque selecionado: Monstro ${p.indiceAlvoAtaqueSelecionado + 1} de ${p.nomeOponente}, ${alvo.falarStatus(visivelParaJogador = false)}."
+        ultimaNarracao = msg
+        audioVoz.tocarNavegar()
+        audioVoz.falar(msg, interromper = true)
+        versao++
+    }
+
+    fun atacarComMonstroJogador(audioVoz: GerenciadorAudioVoz, ataqueDiretoToon: Boolean = false) {
         val p = partidaAtual ?: return
         if (!p.vezDoJogador || p.dueloEncerrado) return
         if (p.monstrosJogador.isEmpty()) {
@@ -839,27 +748,12 @@ class EstadoYugiohLuna {
             audioVoz.falar("Você não tem monstro no seu campo para atacar.", interromper = true)
             return
         }
-        if (p.turnosEspadasLuzOponente > 0) {
-            audioVoz.tocarErro()
-            val msg = "Ataque bloqueado! As Espadas da Luz Reveladora de ${p.nomeOponente} estão ativas por mais ${p.turnosEspadasLuzOponente} turno(s)."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            return
-        }
-        if (p.turnoNumero == 1) {
-            audioVoz.tocarErro()
-            val msg = "Regra oficial de Yu-Gi-Oh: Não é permitido atacar no primeiro turno do duelo! Encerre seu turno para passar a vez."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            return
-        }
-
         val mJog = p.obterProximoMonstroAtacanteJogador()
         if (mJog == null) {
             audioVoz.tocarErro()
             val temEmAtaque = p.monstrosJogador.any { it.emAtaque }
             val msg = if (temEmAtaque) {
-                "Todos os seus monstros em Posição de Ataque já atacaram neste turno."
+                "Todos os seus monstros em Posição de Ataque já atacaram ou estão impedidos de atacar neste turno."
             } else {
                 "Todos os seus monstros estão em Posição de Defesa. Mude um monstro para Ataque antes de atacar."
             }
@@ -868,7 +762,8 @@ class EstadoYugiohLuna {
             return
         }
 
-        val res = p.resolverAtaqueJogador(mJog)
+        val alvo = p.obterAlvoAtaqueOponenteAtual()
+        val res = p.resolverAtaqueJogador(mJog, alvo = alvo, ataqueDiretoToon = ataqueDiretoToon)
         if (!res.sucesso) {
             audioVoz.tocarErro()
             ultimaNarracao = res.mensagem
@@ -891,177 +786,88 @@ class EstadoYugiohLuna {
         versao++
     }
 
-    /**
-     * Habilidade Especial do Mago do Tempo (Time Wizard):
-     * Gira a roleta do tempo (50% de chance / moeda).
-     * Se acertar: destrói todos os monstros de campo do adversário!
-     * Se errar: destrói os monstros do jogador e causa dano de 50% do ATK deles aos seus LP!
-     */
     fun usarEfeitoMagoDoTempo(audioVoz: GerenciadorAudioVoz) {
         val p = partidaAtual ?: return
-        if (!p.vezDoJogador || p.dueloEncerrado) {
+        val res = p.usarEfeitoMagoDoTempo(paraJogador = true)
+        if (!res.sucesso) {
             audioVoz.tocarErro()
-            audioVoz.falar("Aguarde o seu turno para ativar o Mago do Tempo.", interromper = true)
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
             return
         }
-        val mago = p.monstrosJogador.firstOrNull { it.cartaBase.codigoEfeito == "MAGO_TEMPO" }
-        if (mago == null) {
-            audioVoz.tocarErro()
-            audioVoz.falar("Você precisa ter o Mago do Tempo em campo para usar sua habilidade.", interromper = true)
-            return
-        }
-        if (mago.usouEfeitoNesteTurno) {
-            audioVoz.tocarErro()
-            audioVoz.falar("A habilidade do Mago do Tempo só pode ser usada uma vez por turno.", interromper = true)
-            return
-        }
-        mago.usouEfeitoNesteTurno = true
-
-        audioVoz.tocarConfirmar()
-        val acertou = kotlin.random.Random.nextBoolean()
-        if (acertou) {
-            val qtd = p.monstrosOponente.size
-            val nomes = p.monstrosOponente.map { it.cartaBase.nome }
-            p.monstrosOponente.forEach { p.cemiterioOponente.add(it.cartaBase) }
-            p.monstrosOponente.clear()
-            audioVoz.tocarAplausos()
-            val msg = if (qtd > 0) {
-                "⏳ SUCESSO NA ROLETA DO TEMPO! O Mago do Tempo girou as engrenagens e avançou milênios! Todos os $qtd monstro(s) de ${p.nomeOponente} (${nomes.joinToString(", ")}) envelheceram, viraram poeira e foram destruídos!"
-            } else {
-                "⏳ SUCESSO NA ROLETA DO TEMPO! O Mago do Tempo girou a roleta com sucesso, mas ${p.nomeOponente} não tinha monstros em campo."
-            }
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-        } else {
-            val monstrosDestruidos = p.monstrosJogador.toList()
-            val danoTotal = (monstrosDestruidos.sumOf { it.atkAtual } / 2).coerceAtLeast(250)
-            monstrosDestruidos.forEach { p.cemiterioJogador.add(it.cartaBase) }
-            p.monstrosJogador.clear()
-            p.lpJogador = (p.lpJogador - danoTotal).coerceAtLeast(0)
-            audioVoz.tocarDerrota()
-            val msg = "💥 A ROLETA DO TEMPO EXPLODIU! A magia temporal deu errado! Seus monstros foram destruídos e a explosão causou $danoTotal de dano aos seus Pontos de Vida! Seus LP: ${p.lpJogador}."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            checarVitoriaOuDerrota(p, audioVoz)
-        }
+        if (res.somAplausos) audioVoz.tocarAplausos()
+        if (res.somNegativo) audioVoz.tocarDerrota() else audioVoz.tocarConfirmar()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
         versao++
     }
 
-    /**
-     * Mecânica Oficial de Invocação-Fusão (Polimerização):
-     * Consome os monstros materiais da mão e/ou campo do jogador e invoca
-     * o Monstro de Fusão correspondente na arena como Invocação-Especial (sem gastar a normal).
-     */
-    fun executarFusaoJogador(receita: ReceitaFusaoYugioh, emAtaque: Boolean, audioVoz: GerenciadorAudioVoz) {
+    fun usarEfeitoDragaoRevolver(audioVoz: GerenciadorAudioVoz) {
         val p = partidaAtual ?: return
-        if (!p.vezDoJogador || p.dueloEncerrado) {
+        val res = p.usarEfeitoDragaoRevolver(paraJogador = true, indiceAlvo = p.indiceAlvoAtaqueSelecionado)
+        if (!res.sucesso) {
             audioVoz.tocarErro()
-            audioVoz.falar("Aguarde seu turno para realizar a Invocação-Fusão.", interromper = true)
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
             return
         }
+        if (res.somPositivo) audioVoz.tocarVitoria() else audioVoz.tocarConfirmar()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
 
-        val materiaisRemovidos = mutableListOf<String>()
-
-        // Remove a carta mágica Polimerização da mão se estiver presente
-        val poli = p.maoJogador.firstOrNull { it.codigoEfeito == "MAGIA_POLIMERIZACAO" }
-        if (poli != null) {
-            p.maoJogador.remove(poli)
-            p.cemiterioJogador.add(poli)
+    fun usarEfeitoObelisco(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.usarEfeitoObelisco(paraJogador = true)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
         }
+        audioVoz.tocarAplausos()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
 
-        if (receita.idMonstroFusao == 50) {
-            // Rei Ojama: 2 ojamas quaisquer (47, 48, 49)
-            repeat(2) {
-                val emCampo = p.monstrosJogador.firstOrNull { it.cartaBase.id in listOf(47, 48, 49) }
-                if (emCampo != null) {
-                    p.monstrosJogador.remove(emCampo)
-                    p.cemiterioJogador.add(emCampo.cartaBase)
-                    materiaisRemovidos.add(emCampo.cartaBase.nome)
-                } else {
-                    val naMao = p.maoJogador.firstOrNull { it.id in listOf(47, 48, 49) }
-                    if (naMao != null) {
-                        p.maoJogador.remove(naMao)
-                        p.cemiterioJogador.add(naMao)
-                        materiaisRemovidos.add(naMao.nome)
-                    }
-                }
-            }
-        } else if (receita.idMonstroFusao == 9) {
-            // Espadachim das Chamas: Mago do Tempo (10) + outro monstro
-            val magoCampo = p.monstrosJogador.firstOrNull { it.cartaBase.id == 10 }
-            if (magoCampo != null) {
-                p.monstrosJogador.remove(magoCampo)
-                p.cemiterioJogador.add(magoCampo.cartaBase)
-                materiaisRemovidos.add(magoCampo.cartaBase.nome)
-            } else {
-                val magoMao = p.maoJogador.firstOrNull { it.id == 10 }
-                if (magoMao != null) {
-                    p.maoJogador.remove(magoMao)
-                    p.cemiterioJogador.add(magoMao)
-                    materiaisRemovidos.add(magoMao.nome)
-                }
-            }
-            val outroCampo = p.monstrosJogador.firstOrNull()
-            if (outroCampo != null) {
-                p.monstrosJogador.remove(outroCampo)
-                p.cemiterioJogador.add(outroCampo.cartaBase)
-                materiaisRemovidos.add(outroCampo.cartaBase.nome)
-            } else {
-                val outroMao = p.maoJogador.firstOrNull { it.tipo == TipoCartaYugioh.MONSTRO && it.id != 10 }
-                if (outroMao != null) {
-                    p.maoJogador.remove(outroMao)
-                    p.cemiterioJogador.add(outroMao)
-                    materiaisRemovidos.add(outroMao.nome)
-                }
-            }
-        } else {
-            for (idMat in receita.idsMateriaisExigidos) {
-                val emCampo = p.monstrosJogador.firstOrNull { it.cartaBase.id == idMat }
-                if (emCampo != null) {
-                    p.monstrosJogador.remove(emCampo)
-                    p.cemiterioJogador.add(emCampo.cartaBase)
-                    materiaisRemovidos.add(emCampo.cartaBase.nome)
-                } else {
-                    val naMao = p.maoJogador.firstOrNull { it.id == idMat }
-                    if (naMao != null) {
-                        p.maoJogador.remove(naMao)
-                        p.cemiterioJogador.add(naMao)
-                        materiaisRemovidos.add(naMao.nome)
-                    }
-                }
-            }
+    fun usarEfeitoRaDestruir(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.usarEfeitoRaDestruir(paraJogador = true, indiceAlvo = p.indiceAlvoAtaqueSelecionado)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
         }
+        audioVoz.tocarVitoria()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
 
-        if (p.monstrosJogador.size >= 3) {
-            val antigo = p.monstrosJogador.removeAt(0)
-            p.cemiterioJogador.add(antigo.cartaBase)
-        }
-
-        val cartaFusao = CatalogoYugiohLuna.buscarCartaPorId(receita.idMonstroFusao)
-        val monstroFusao = MonstroEmCampoYugioh(
-            cartaBase = cartaFusao,
-            atkAtual = cartaFusao.atk,
-            defAtual = cartaFusao.def,
-            emAtaque = emAtaque,
-            oculto = !emAtaque,
-            mudouPosicaoNesteTurno = true
-        )
-        p.monstrosJogador.add(monstroFusao)
-        if (p.maoJogador.isNotEmpty()) {
-            p.indiceCartaMaoSelecionada = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
-        } else {
-            p.indiceCartaMaoSelecionada = 0
+    fun executarFusaoJogador(receita: ReceitaFusaoYugioh, emAtaque: Boolean, audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.executarFusao(paraJogador = true, receita = receita, emAtaque = emAtaque)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
         }
         if (modoJogo == ModoJogoYugioh.DUELO_BLUETOOTH) {
-            gerenciadorBluetooth?.enviarComando("JOGAR:${cartaFusao.id}:$emAtaque")
+            gerenciadorBluetooth?.enviarComando("JOGAR:${receita.idMonstroFusao}:$emAtaque")
         }
         audioVoz.tocarCampeao()
         audioVoz.tocarAplausos()
-
-        val posTxt = if (emAtaque) "Posição de Ataque com ${monstroFusao.atkAtual} pontos" else "Posição de Defesa com ${monstroFusao.defAtual} pontos"
-        val msg = "INVOCAÇÃO-FUSÃO LENDÁRIA! Você fundiu ${materiaisRemovidos.joinToString(" e ")} e invocou ${cartaFusao.nome} em $posTxt na arena!"
-        ultimaNarracao = msg
-        audioVoz.falar(msg, interromper = true)
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
         versao++
     }
 
@@ -1073,20 +879,29 @@ class EstadoYugiohLuna {
         }
         if (!p.vezDoJogador) return
 
-        if (p.turnosEspadasLuzOponente > 0) {
-            p.turnosEspadasLuzOponente--
+        // Fase Final do Jogador (End Phase oficial)
+        val resFimJog = p.encerrarTurnoAtual()
+        if (checarVitoriaOuDerrota(p, audioVoz)) {
+            versao++
+            return
         }
 
-        // Bloqueia ações na tela durante o turno do adversário para evitar conflitos de foco no leitor de tela
-        p.vezDoJogador = false
-        versao++
-
         if (modoJogo == ModoJogoYugioh.DUELO_BLUETOOTH) {
+            p.vezDoJogador = false
             gerenciadorBluetooth?.enviarComando("PASSAR")
-            val msgBt = "Você encerrou seu turno. Aguardando a jogada de ${p.nomeOponente} via Bluetooth..."
+            val extraFim = if (resFimJog.mensagem.isNotBlank()) " ${resFimJog.mensagem}" else ""
+            val msgBt = "Você encerrou seu turno.$extraFim Aguardando a jogada de ${p.nomeOponente} via Bluetooth..."
             ultimaNarracao = msgBt
             audioVoz.tocarConfirmar()
             audioVoz.falar(msgBt, interromper = true)
+            versao++
+            return
+        }
+
+        // Inicia o próximo turno oficial (Turno do Oponente: Draw Phase + Standby Phase)
+        val resInicioOp = p.iniciarProximoTurno(pagarManutencaoParede = false)
+        versao++
+        if (checarVitoriaOuDerrota(p, audioVoz)) {
             versao++
             return
         }
@@ -1111,93 +926,120 @@ class EstadoYugiohLuna {
             try {
                 val ehLuna = p.nomeOponente.contains("Luna", ignoreCase = true)
 
-                // 1. Início do turno do computador
+                // 1. Início do turno da IA (anuncia eventos de End Phase do jogador + Draw/Standby da IA)
+                val resumoTransicao = listOf(resFimJog.mensagem, resInicioOp.mensagem)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
                 val msgInicio = if (ehLuna) {
-                    "Luna (8 anos): É a minha vez! Puxei uma cartinha super legal!"
+                    "Turno ${p.turnoNumero}. Luna (8 anos): É a minha vez! $resumoTransicao"
                 } else {
-                    "Você encerrou seu turno. Vez de ${p.nomeOponente}!"
+                    "Turno ${p.turnoNumero}: Vez de ${p.nomeOponente}! $resumoTransicao"
                 }
                 anunciarEtapaIa(msgInicio)
 
-                p.comprarCarta(paraJogador = false)
-                if (p.checarVitoriaExodia() || p.dueloEncerrado) {
+                if (checarVitoriaOuDerrota(p, audioVoz)) {
+                    versao++
+                    return@launch
+                }
+
+                // 2. IA usa Magias na Fase Principal usando exatamente as regras oficiais do motor
+                var tentativasMagia = 0
+                while (tentativasMagia < 4 && !p.dueloEncerrado) {
+                    tentativasMagia++
+                    val idxMagia = p.maoOponente.indexOfFirst { m ->
+                        if (m.tipo != TipoCartaYugioh.MAGIA) return@indexOfFirst false
+                        when (m.codigoEfeito) {
+                            "MAGIA_POTE", "MAGIA_HINOTAMA", "MAGIA_PESADELO_MARIK", "MAGIA_SKYSCRAPER" -> true
+                            "MAGIA_CURA" -> p.lpOponente <= 3000
+                            "MAGIA_RAIGEKI" -> p.monstrosJogador.isNotEmpty()
+                            "MAGIA_BURACO_NEGRO" -> p.monstrosJogador.size > p.monstrosOponente.size
+                            "MAGIA_ESPADAS" -> p.monstrosJogador.isNotEmpty() && p.obterTurnosEspadasAtivas(doJogador = false) == 0 && p.zonasMagiaArmadilhaOponente.size < PartidaYugiohLuna.MAX_ZONAS_MAGIA_ARMADILHA
+                            "MAGIA_RENASCIMENTO" -> p.monstrosOponente.size < PartidaYugiohLuna.MAX_ZONAS_MONSTRO
+                            "MAGIA_CONTROLE_KAIBA" -> p.monstrosJogador.any { !it.oculto && it.emAtaque && p.podeSerAlvoDeEfeito(it) }
+                            "MAGIA_MUNDO_TOON" -> !p.temMundoToonAtivo(doJogador = false) && p.lpOponente > 1500 && p.zonasMagiaArmadilhaOponente.size < PartidaYugiohLuna.MAX_ZONAS_MAGIA_ARMADILHA
+                            "MAGIA_LIMITER_REMOVAL" -> p.monstrosOponente.any { !it.oculto && it.emAtaque && it.cartaBase.tipoMonstro == TipoMonstroYugioh.MAQUINA }
+                            "MAGIA_POLIMERIZACAO" -> p.obterFusoesPossiveis(paraJogador = false).isNotEmpty()
+                            else -> false
+                        }
+                    }
+                    if (idxMagia < 0) break
+                    val resMag = p.ativarMagia(paraJogador = false, indiceMao = idxMagia)
+                    if (!resMag.sucesso) break
+                    anunciarEtapaIa(resMag.mensagem, som = { audioVoz.tocarConfirmar() })
                     if (checarVitoriaOuDerrota(p, audioVoz)) {
                         versao++
                         return@launch
                     }
                 }
 
-                // 2. IA usa magia se tiver na mão
-                val magiaIa = p.maoOponente.firstOrNull { it.tipo == TipoCartaYugioh.MAGIA }
-                if (magiaIa != null) {
-                    var msgMagia: String? = null
-                    when (magiaIa.codigoEfeito) {
-                        "MAGIA_RAIGEKI" -> if (p.monstrosJogador.isNotEmpty()) {
-                            val mJ = p.monstrosJogador.first()
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.cemiterioJogador.add(mJ.cartaBase)
-                            p.monstrosJogador.remove(mJ)
-                            msgMagia = "${p.nomeOponente} ativou Raigeki e destruiu seu ${mJ.cartaBase.nome}!"
-                        }
-                        "MAGIA_HINOTAMA" -> {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.lpJogador = (p.lpJogador - 600).coerceAtLeast(0)
-                            msgMagia = "${p.nomeOponente} lançou Chama Final de Hinotama causando 600 de dano a você!"
-                        }
-                        "MAGIA_CURA" -> if (p.lpOponente <= 3000) {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.lpOponente += 1000
-                            msgMagia = "${p.nomeOponente} usou Poção Suprema e recuperou 1000 Pontos de Vida!"
-                        }
-                        "MAGIA_POTE" -> {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.comprarCarta(paraJogador = false)
-                            p.comprarCarta(paraJogador = false)
-                            msgMagia = "${p.nomeOponente} ativou Pote da Ganância e comprou 2 cartas!"
-                        }
-                        "MAGIA_ESPADAS" -> {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.turnosEspadasLuzOponente = 2
-                            msgMagia = "${p.nomeOponente} ativou Espadas da Luz Reveladora e impediu você de atacar por 2 turnos!"
-                        }
-                        "MAGIA_CONTROLE_KAIBA" -> if (p.monstrosJogador.isNotEmpty()) {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            val mJ = p.monstrosJogador.first()
-                            mJ.atkAtual = (mJ.atkAtual - 600).coerceAtLeast(0)
-                            msgMagia = "${p.nomeOponente} usou Controlador de Inimigos e reduziu o ataque de seu ${mJ.cartaBase.nome} em 600 pontos!"
-                        }
-                        "MAGIA_MUNDO_TOON" -> {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.lpOponente += 800
-                            p.monstrosOponente.forEach { it.atkAtual += 300 }
-                            msgMagia = "${p.nomeOponente} abriu o Mundo Toon, recuperou 800 Pontos de Vida e fortaleceu o ataque!"
-                        }
-                        "MAGIA_PESADELO_MARIK" -> {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.lpJogador = (p.lpJogador - 800).coerceAtLeast(0)
-                            msgMagia = "${p.nomeOponente} ativou Pesadelo de Marik causando 800 de dano direto a você!"
-                        }
-                        "MAGIA_SKYSCRAPER" -> if (p.monstrosOponente.isNotEmpty()) {
-                            p.maoOponente.remove(magiaIa)
-                            p.cemiterioOponente.add(magiaIa)
-                            p.monstrosOponente.forEach {
-                                it.atkAtual += 600
-                                it.defAtual += 600
-                            }
-                            msgMagia = "${p.nomeOponente} ativou a arena Arranha-Céu aumentando o poder de seus monstros em 600 pontos!"
+                // 3. IA realiza Invocação-Especial de Dragão Cibernético se possível
+                val idxCyber = p.maoOponente.indexOfFirst { it.codigoEfeito == "CYBER_DRAGON" }
+                if (idxCyber >= 0 && p.monstrosOponente.isEmpty() && p.monstrosJogador.isNotEmpty()) {
+                    val resCyber = p.invocarEspecialDragaoCibernetico(paraJogador = false, indiceMao = idxCyber, emAtaque = true)
+                    if (resCyber.sucesso) {
+                        anunciarEtapaIa(resCyber.mensagem, som = { audioVoz.tocarConfirmar() })
+                    }
+                }
+
+                // 4. IA arma Armadilha se houver zona livre (até 3)
+                if (p.zonasMagiaArmadilhaOponente.size < PartidaYugiohLuna.MAX_ZONAS_MAGIA_ARMADILHA) {
+                    val idxArm = p.maoOponente.indexOfFirst { it.tipo == TipoCartaYugioh.ARMADILHA }
+                    if (idxArm >= 0) {
+                        val resArm = p.baixarArmadilha(paraJogador = false, indiceMao = idxArm)
+                        if (resArm.sucesso) {
+                            anunciarEtapaIa(resArm.mensagem, som = { audioVoz.tocarConfirmar() })
                         }
                     }
+                }
 
-                    if (msgMagia != null) {
-                        anunciarEtapaIa(msgMagia, som = { audioVoz.tocarConfirmar() })
+                // 5. IA faz Invocação Normal / Tributo (ou Lava Golem)
+                val idxGolem = p.maoOponente.indexOfFirst { it.codigoEfeito == "LAVA_GOLEM" }
+                if (idxGolem >= 0 && p.monstrosJogador.size >= 2 && !p.invocacaoNormalUsadaNoTurno) {
+                    val resGolem = p.invocarEspecialLavaGolem(paraJogador = false, indiceMao = idxGolem, emAtaque = true)
+                    if (resGolem.sucesso) {
+                        anunciarEtapaIa(resGolem.mensagem, som = { audioVoz.tocarConfirmar() })
+                    }
+                } else if (!p.invocacaoNormalUsadaNoTurno) {
+                    val monstrosMao = p.maoOponente.withIndex().filter {
+                        it.value.tipo == TipoCartaYugioh.MONSTRO && !it.value.ehFusao && it.value.codigoEfeito != "LAVA_GOLEM"
+                    }
+                    val maiorAtkAtualCampoIa = p.monstrosOponente.maxOfOrNull { it.atkAtual } ?: 0
+                    val candidatoTributo = monstrosMao
+                        .filter { it.value.tributosNecessarios in 1..3 && p.monstrosOponente.size >= it.value.tributosNecessarios }
+                        .filter { it.value.ehDeusEgipcio || it.value.atk > maiorAtkAtualCampoIa }
+                        .maxByOrNull { if (it.value.ehDeusEgipcio) 5000 else it.value.atk }
+                    val candidatoSemTributo = monstrosMao
+                        .filter { it.value.tributosNecessarios == 0 }
+                        .maxByOrNull { it.value.atk }
+
+                    val escolha = candidatoTributo ?: if (p.monstrosOponente.size < PartidaYugiohLuna.MAX_ZONAS_MONSTRO) candidatoSemTributo else null
+                    if (escolha != null) {
+                        val maiorAtkJog = p.monstrosJogador.filter { !it.oculto }.maxOfOrNull { if (it.emAtaque) it.atkAtual else it.defAtual } ?: 0
+                        val emAtaque = escolha.value.ehDeusEgipcio || maiorAtkJog == 0 || escolha.value.atk >= maiorAtkJog || escolha.value.atk >= escolha.value.def
+                        val resInv = p.invocarMonstroNormalOuBaixar(paraJogador = false, indiceMao = escolha.index, emAtaque = emAtaque)
+                        if (resInv.sucesso) {
+                            anunciarEtapaIa(resInv.mensagem, som = {
+                                if (resInv.somNegativo) audioVoz.tocarVitoria() else audioVoz.tocarConfirmar()
+                            })
+                            if (checarVitoriaOuDerrota(p, audioVoz)) {
+                                versao++
+                                return@launch
+                            }
+                        }
+                    }
+                }
+
+                // 6. IA usa habilidades de ignição (Dragão Revólver / Mago do Tempo quando em desvantagem)
+                if (p.monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "REVOLVER_DRAGON" } && p.monstrosJogador.isNotEmpty()) {
+                    val resRev = p.usarEfeitoDragaoRevolver(paraJogador = false)
+                    if (resRev.sucesso) {
+                        anunciarEtapaIa(resRev.mensagem, som = { audioVoz.tocarConfirmar() })
+                    }
+                }
+                if (p.monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "MAGO_TEMPO" } && p.monstrosJogador.size > p.monstrosOponente.size) {
+                    val resTempo = p.usarEfeitoMagoDoTempo(paraJogador = false)
+                    if (resTempo.sucesso) {
+                        anunciarEtapaIa(resTempo.mensagem, som = { audioVoz.tocarConfirmar() })
                         if (checarVitoriaOuDerrota(p, audioVoz)) {
                             versao++
                             return@launch
@@ -1205,99 +1047,46 @@ class EstadoYugiohLuna {
                     }
                 }
 
-                if (checarVitoriaOuDerrota(p, audioVoz)) {
-                    versao++
-                    return@launch
-                }
-
-                // 3. IA arma armadilha se não tiver
-                if (p.armadilhaOponente == null) {
-                    val armIa = p.maoOponente.firstOrNull { it.tipo == TipoCartaYugioh.ARMADILHA }
-                    if (armIa != null) {
-                        p.maoOponente.remove(armIa)
-                        p.armadilhaOponente = armIa
-                        val msgArm = "${p.nomeOponente} colocou uma carta de Armadilha virada para baixo."
-                        anunciarEtapaIa(msgArm, som = { audioVoz.tocarConfirmar() })
-                    }
-                }
-
-                // 4. IA invoca monstro
-                val monstrosMaoIa = p.maoOponente.filter { it.tipo == TipoCartaYugioh.MONSTRO }
-                val monstroForteTributo = monstrosMaoIa.filter { it.tributosNecessarios in 1..3 && p.monstrosOponente.size >= it.tributosNecessarios }.maxByOrNull { it.atk }
-                val monstroSemTributo = monstrosMaoIa.filter { it.tributosNecessarios == 0 }.maxByOrNull { it.atk }
-
-                var msgInvocacao: String? = null
-                if (monstroForteTributo != null) {
-                    val tribs = monstroForteTributo.tributosNecessarios
-                    val sacrificados = mutableListOf<String>()
-                    repeat(tribs) {
-                        if (p.monstrosOponente.isNotEmpty()) {
-                            val m = p.monstrosOponente.removeAt(0)
-                            p.cemiterioOponente.add(m.cartaBase)
-                            sacrificados.add(m.cartaBase.nome)
+                // 7. IA muda defensores fortes para Ataque quando vantajoso
+                val maiorAmeacaJog = p.monstrosJogador.filter { !it.oculto }.maxOfOrNull { it.atkAtual } ?: 0
+                for (mDef in p.monstrosOponente.filter { !it.emAtaque && !it.invocadoNesteTurno && !it.mudouPosicaoNesteTurno }.toList()) {
+                    if (mDef.atkAtual > maiorAmeacaJog && mDef.atkAtual >= 1200) {
+                        val resPos = p.mudarPosicaoMonstro(paraJogador = false, monstro = mDef)
+                        if (resPos.sucesso) {
+                            anunciarEtapaIa(resPos.mensagem, som = { audioVoz.tocarNavegar() })
                         }
                     }
-                    p.maoOponente.remove(monstroForteTributo)
-                    val mInvocado = MonstroEmCampoYugioh(
-                        cartaBase = monstroForteTributo,
-                        atkAtual = monstroForteTributo.atk,
-                        defAtual = monstroForteTributo.def,
-                        emAtaque = true,
-                        oculto = false
-                    )
-                    val efeitoIa = p.aplicarEfeitoInvocacao(mInvocado, doJogador = false)
-                    p.monstrosOponente.add(mInvocado)
-                    msgInvocacao = if (ehLuna) {
-                        "Luna: Sacrifiquei ${sacrificados.joinToString(" e ")} e chamei o grandioso ${monstroForteTributo.nome} com ${mInvocado.atkAtual} de Ataque!$efeitoIa"
-                    } else {
-                        "${p.nomeOponente} ofereceu ${sacrificados.joinToString(" e ")} como Tributo e invocou ${monstroForteTributo.nome} com ${mInvocado.atkAtual} de Ataque!$efeitoIa"
-                    }
-                } else if (monstroSemTributo != null && p.monstrosOponente.size < 3) {
-                    p.maoOponente.remove(monstroSemTributo)
-                    val mJogForte = p.monstrosJogador.maxByOrNull { if (it.emAtaque) it.atkAtual else it.defAtual }
-                    val atkMaiorQueJogador = mJogForte == null || !mJogForte.emAtaque || monstroSemTributo.atk >= mJogForte.atkAtual
-                    val mInvocado = MonstroEmCampoYugioh(
-                        cartaBase = monstroSemTributo,
-                        atkAtual = monstroSemTributo.atk,
-                        defAtual = monstroSemTributo.def,
-                        emAtaque = atkMaiorQueJogador,
-                        oculto = !atkMaiorQueJogador
-                    )
-                    val efeitoIa = if (atkMaiorQueJogador) p.aplicarEfeitoInvocacao(mInvocado, doJogador = false) else ""
-                    p.monstrosOponente.add(mInvocado)
-                    msgInvocacao = if (ehLuna) {
-                        if (atkMaiorQueJogador) {
-                            "Luna: Olha só que lindo! Chamei o meu amiguinho ${monstroSemTributo.nome} em Ataque!$efeitoIa"
-                        } else {
-                            "Luna: Botei uma cartinha escondida virada pra baixo em Defesa!"
-                        }
-                    } else if (atkMaiorQueJogador) {
-                        "${p.nomeOponente} invocou ${monstroSemTributo.nome} em Ataque (${mInvocado.atkAtual} ATK)!$efeitoIa"
-                    } else {
-                        "${p.nomeOponente} colocou um monstro oculto em Posição de Defesa."
-                    }
                 }
 
-                if (msgInvocacao != null) {
-                    anunciarEtapaIa(msgInvocacao, som = { audioVoz.tocarConfirmar() })
-                    if (checarVitoriaOuDerrota(p, audioVoz)) {
-                        versao++
-                        return@launch
-                    }
-                }
-
-                // 5. Fase de Batalha da IA (todos os monstros em Ataque atacam usando as regras oficiais do motor)
-                if (p.turnosEspadasLuzJogador > 0) {
-                    p.turnosEspadasLuzJogador--
+                // 8. Fase de Batalha da IA (escolhe alvos inteligentes e respeita Espadas da Luz e regras oficiais)
+                if (p.obterTurnosEspadasAtivas(doJogador = true) > 0) {
                     anunciarEtapaIa(
-                        "As Espadas da Luz Reveladora impediram ${p.nomeOponente} de atacar neste turno!",
+                        "Suas Espadas da Luz Reveladora impediram ${p.nomeOponente} de atacar neste turno!",
                         som = { audioVoz.tocarConfirmar() }
                     )
                 } else {
-                    val atacantesIa = p.monstrosOponente.filter { it.emAtaque }.toList()
+                    val atacantesIa = p.monstrosOponente.filter { it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }.toList()
                     for (mIa in atacantesIa) {
                         if (!p.monstrosOponente.contains(mIa) || p.dueloEncerrado) break
-                        val resBatalha = p.resolverAtaqueOponente(mIa)
+
+                        val podeToonDireto = mIa.cartaBase.ehToon &&
+                            p.temMundoToonAtivo(doJogador = false) &&
+                            p.monstrosJogador.none { !it.oculto && it.cartaBase.ehToon }
+
+                        val alvoEscolhido: MonstroEmCampoYugioh? = if (p.monstrosJogador.isEmpty() || podeToonDireto) {
+                            null
+                        } else {
+                            // Escolhe o alvo mais vantajoso que consegue destruir sem se suicidar
+                            val emAtaqueVencivel = p.monstrosJogador.filter { it.emAtaque && mIa.atkAtual > it.atkAtual }.maxByOrNull { it.atkAtual }
+                            val emDefesaVencivel = p.monstrosJogador.filter { !it.emAtaque && (!it.oculto && mIa.atkAtual > it.defAtual || it.oculto) }.firstOrNull()
+                            emAtaqueVencivel ?: emDefesaVencivel
+                        }
+
+                        if (p.monstrosJogador.isNotEmpty() && !podeToonDireto && alvoEscolhido == null) {
+                            continue // IA evita ataque suicida contra monstro visivelmente mais forte
+                        }
+
+                        val resBatalha = p.resolverAtaqueOponente(mIa, alvo = alvoEscolhido, ataqueDiretoToon = podeToonDireto)
                         if (resBatalha.sucesso && resBatalha.mensagem.isNotBlank()) {
                             anunciarEtapaIa(resBatalha.mensagem, som = {
                                 when {
@@ -1319,26 +1108,21 @@ class EstadoYugiohLuna {
                     return@launch
                 }
 
-                // 6. Passa a vez de volta para o Jogador com anúncio claro
-                p.turnoNumero++
-                p.vezDoJogador = true
-                p.invocacaoNormalUsadaNoTurno = false
-                p.monstrosJogador.forEach {
-                    it.jaAtacouNesteTurno = false
-                    it.mudouPosicaoNesteTurno = false
-                    it.usouEfeitoNesteTurno = false
+                // 9. End Phase da IA -> Inicia Turno do Jogador (Draw + Standby Phase)
+                val resFimIa = p.encerrarTurnoAtual()
+                if (checarVitoriaOuDerrota(p, audioVoz)) {
+                    versao++
+                    return@launch
                 }
 
-                val comprada = p.comprarCarta(paraJogador = true)
-                if (p.checarVitoriaExodia() || p.dueloEncerrado) {
-                    if (checarVitoriaOuDerrota(p, audioVoz)) {
-                        versao++
-                        return@launch
-                    }
+                val resInicioJog = p.iniciarProximoTurno(pagarManutencaoParede = false)
+                if (checarVitoriaOuDerrota(p, audioVoz)) {
+                    versao++
+                    return@launch
                 }
 
-                val txtCompra = comprada?.let { "Você comprou: ${it.nome} (${it.resumoCurto()})." } ?: "Seu Deck acabou!"
-                val msgVezJogador = "Turno ${p.turnoNumero}: Sua vez, ${p.nomeJogador}! $txtCompra " + obterTextoMaoAtualizada(p)
+                val resumoVolta = listOf(resFimIa.mensagem, resInicioJog.mensagem).filter { it.isNotBlank() }.joinToString(" ")
+                val msgVezJogador = "Turno ${p.turnoNumero}, ${p.faseAtual.nomeExibicao}: Sua vez, ${p.nomeJogador}! $resumoVolta " + obterTextoMaoAtualizada(p)
                 ultimaNarracao = msgVezJogador
                 audioVoz.tocarConfirmar()
                 versao++
@@ -1347,7 +1131,8 @@ class EstadoYugiohLuna {
                 throw e
             } catch (e: Exception) {
                 p.vezDoJogador = true
-                val msgRecuperacao = "Turno ${p.turnoNumero}: Sua vez, ${p.nomeJogador}! " + obterTextoMaoAtualizada(p)
+                p.faseAtual = FaseTurnoYugioh.FASE_PRINCIPAL
+                val msgRecuperacao = "Turno ${p.turnoNumero}, ${p.faseAtual.nomeExibicao}: Sua vez, ${p.nomeJogador}! " + obterTextoMaoAtualizada(p)
                 ultimaNarracao = msgRecuperacao
                 versao++
                 audioVoz.falar(msgRecuperacao, interromper = false)
@@ -1745,8 +1530,8 @@ private fun SecaoEscolhaDeckYugioh(
     Button(
         onClick = {
             estado.subTela = SubTelaYugioh.PERSONALIZAR_CARTAS
-            val totalCatalogo = CatalogoYugiohLuna.todasAsCartas.size
-            val msg = "Personalizador de Cartas do ${deckAtual.nomeDeck}. Seu Deck tem ${estado.idsCartasDeckPersonalizado.size} cartas. Toque em qualquer uma das $totalCatalogo cartas para adicionar ou remover cópias."
+            val totalCatalogo = CatalogoYugiohLuna.cartasDeckPrincipalCatalogo.size
+            val msg = "Personalizador de Cartas do ${deckAtual.nomeDeck}. Seu Deck Principal tem ${estado.idsCartasDeckPersonalizado.size} cartas (mínimo 20, máximo 30). São $totalCatalogo cartas disponíveis para o Deck Principal; os 4 Monstros de Fusão ficam automaticamente no Deck Adicional."
             estado.ultimaNarracao = msg
             audioVoz.falar(msg, interromper = true)
         },
@@ -1855,27 +1640,40 @@ private fun SecaoPersonalizarDeckYugioh(
     audioVoz: GerenciadorAudioVoz
 ) {
     Text(
-        text = "PERSONALIZAR CARTAS DO DECK (${estado.idsCartasDeckPersonalizado.size} cartas)",
+        text = "PERSONALIZAR DECK PRINCIPAL (${estado.idsCartasDeckPersonalizado.size} de ${PartidaYugiohLuna.MIN_CARTAS_DECK} a ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas)",
         color = Color(0xFFFFD54F),
         fontSize = 18.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.semantics { heading() }
+    )
+    Text(
+        text = "Regras oficiais Speed Duel: Deck Principal de 20 a 30 cartas, máximo 3 cópias (1 cópia para cada peça do Exodia). Os 4 Monstros de Fusão ficam automaticamente no Deck Adicional.",
+        color = Color(0xFFCBD5E1),
+        fontSize = 13.sp
     )
 
     Button(
         onClick = {
             estado.subTela = SubTelaYugioh.ESCOLHA_DECK
-            val msg = "Deck salvo com ${estado.idsCartasDeckPersonalizado.size} cartas. Pronto para iniciar o duelo!"
+            val msg = "Deck salvo com ${estado.idsCartasDeckPersonalizado.size} cartas no Deck Principal. Pronto para iniciar o duelo!"
             estado.ultimaNarracao = msg
             audioVoz.falar(msg, interromper = true)
         },
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D), contentColor = Color.White),
-        modifier = Modifier.fillMaxWidth().height(54.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Concluir personalização e voltar para iniciar o duelo"
+                role = Role.Button
+            }
     ) {
-        Text("✅ Concluir e Voltar para Iniciar Duelo", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Concluir e Voltar para Iniciar Duelo", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
     }
 
-    CatalogoYugiohLuna.todasAsCartas.forEach { carta ->
+    CatalogoYugiohLuna.cartasDeckPrincipalCatalogo.forEach { carta ->
         val copias = estado.contarCopiasNoDeck(carta.id)
+        val limite = carta.limiteCopiasNoDeck
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
             shape = RoundedCornerShape(12.dp),
@@ -1892,7 +1690,7 @@ private fun SecaoPersonalizarDeckYugioh(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "${carta.resumoCurto()}  —  No Deck: $copias cópia(s)",
+                    text = "${carta.resumoCurto()} — No Deck: $copias de $limite cópia(s)",
                     color = if (copias > 0) Color(0xFFFFD54F) else Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -1911,24 +1709,26 @@ private fun SecaoPersonalizarDeckYugioh(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .semantics(mergeDescendants = true) {
-                                contentDescription = "Adicionar 1 cópia de ${carta.nome}. Atualmente $copias no Deck. ${carta.falarCompleta()}"
+                                contentDescription = "Adicionar 1 cópia de ${carta.nome}. Atualmente $copias de $limite permitida(s). ${carta.falarCompleta()}"
                                 role = Role.Button
                             }
                     ) {
-                        Text("+1 no Deck", fontWeight = FontWeight.Bold)
+                        Text("+1 no Deck", fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                     }
                     Button(
                         onClick = { estado.removerCartaDoDeck(carta, audioVoz) },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF991B1B)),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .semantics(mergeDescendants = true) {
                                 contentDescription = "Remover 1 cópia de ${carta.nome}. Atualmente $copias no Deck."
                                 role = Role.Button
                             }
                     ) {
-                        Text("-1 do Deck", fontWeight = FontWeight.Bold)
+                        Text("-1 do Deck", fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
             }
@@ -2256,22 +2056,27 @@ private fun SecaoArenaDueloYugioh(
             )
             val textoCampoOp = if (p.monstrosOponente.isEmpty()) "Vazio" else p.monstrosOponente.joinToString(" | ") { it.falarStatus(false) }
             val textoCampoJog = if (p.monstrosJogador.isEmpty()) "Vazio" else p.monstrosJogador.joinToString(" | ") { it.falarStatus(true) }
+            val textoBackOp = if (p.zonasMagiaArmadilhaOponente.isEmpty()) "Nenhuma" else p.zonasMagiaArmadilhaOponente.joinToString(", ") { it.falarStatus(false) }
+            val textoBackJog = if (p.zonasMagiaArmadilhaJogador.isEmpty()) "Nenhuma" else p.zonasMagiaArmadilhaJogador.joinToString(", ") { it.falarStatus(true) }
             Text(
-                text = "🛡️ Campo de ${p.nomeOponente}: $textoCampoOp | Armadilha: ${if (p.armadilhaOponente != null) "1 Oculta" else "Nenhuma"}",
+                text = "Campo de ${p.nomeOponente} (${p.monstrosOponente.size}/3): $textoCampoOp | Magias/Armadilhas (${p.zonasMagiaArmadilhaOponente.size}/3): $textoBackOp${p.magiaCampoOponente?.let { " | Campo: ${it.nome}" } ?: ""}",
                 color = Color(0xFFFCA5A5),
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clearAndSetSemantics {}
             )
             Text(
-                text = "⚔️ Seu Campo (${p.nomeJogador}): $textoCampoJog | Armadilha: ${p.armadilhaJogador?.nome ?: "Nenhuma"}",
+                text = "Seu Campo (${p.monstrosJogador.size}/3): $textoCampoJog | Magias/Armadilhas (${p.zonasMagiaArmadilhaJogador.size}/3): $textoBackJog${p.magiaCampoJogador?.let { " | Campo: ${it.nome}" } ?: ""}",
                 color = Color(0xFF86EFAC),
                 fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clearAndSetSemantics {}
             )
             Text(
-                text = "Turno ${p.turnoNumero} (Toque aqui p/ ouvir o estado completo da arena)",
+                text = "Turno ${p.turnoNumero} — ${p.faseAtual.nomeExibicao} | Deck: ${p.deckJogador.size} | Cemitério: ${p.cemiterioJogador.size} | Deck Adicional: ${p.extraDeckJogador.size}",
                 color = Color(0xFFCBD5E1),
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                modifier = Modifier.clearAndSetSemantics {}
             )
 
             // Ilustrações dos Monstros do Oponente em Campo
@@ -2525,118 +2330,158 @@ private fun SecaoArenaDueloYugioh(
 
         when (cartaSelecionada.tipo) {
             TipoCartaYugioh.MONSTRO -> {
-                val tribs = cartaSelecionada.tributosNecessarios
-                if (tribs > 0) {
-                    val temMonstrosSuficientes = p.monstrosJogador.size >= tribs
-                    if (temMonstrosSuficientes) {
-                        val sacrificadosNomes = p.monstrosJogador.take(tribs).joinToString(" e ") { it.cartaBase.nome }
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF451A03)),
-                            shape = RoundedCornerShape(12.dp),
+                if (cartaSelecionada.codigoEfeito == "LAVA_GOLEM") {
+                    val podeGolem = p.monstrosOponente.size >= 2 && !p.invocacaoNormalUsadaNoTurno && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL
+                    Button(
+                        onClick = { estado.invocarEspecialCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
+                        enabled = podeGolem,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C), contentColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = if (podeGolem) {
+                                    "Invocação-Especial de Lava Golem: tributar 2 monstros de ${p.nomeOponente} e invocar Lava Golem no campo rival"
+                                } else {
+                                    "Lava Golem bloqueado: exige 2 monstros no campo de ${p.nomeOponente} e não ter feito Invocação Normal neste turno"
+                                }
+                                role = Role.Button
+                            }
+                    ) {
+                        Text("Invocar Lava Golem (Tributa 2 do Oponente)", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                    }
+                } else {
+                    if (cartaSelecionada.codigoEfeito == "CYBER_DRAGON" && p.monstrosJogador.isEmpty() && p.monstrosOponente.isNotEmpty() && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL) {
+                        Button(
+                            onClick = { estado.invocarEspecialCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E7490), contentColor = Color.White),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(2.dp, Color(0xFFF59E0B), RoundedCornerShape(12.dp))
+                                .height(56.dp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "Invocação-Especial de Dragão Cibernético em Posição de Ataque com 2100 pontos sem tributo e sem gastar Invocação Normal"
+                                    role = Role.Button
+                                }
                         ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Text("Invocação-Especial: Dragão Cibernético (2100 ATK)", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                        }
+                    }
+
+                    val tribs = cartaSelecionada.tributosNecessarios
+                    if (tribs > 0) {
+                        val temMonstrosSuficientes = p.monstrosJogador.size >= tribs
+                        if (temMonstrosSuficientes) {
+                            val sacrificadosNomes = p.monstrosJogador.sortedBy { it.atkAtual }.take(tribs).joinToString(" e ") { it.cartaBase.nome }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF451A03)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(2.dp, Color(0xFFF59E0B), RoundedCornerShape(12.dp))
                             ) {
-                                Text(
-                                    text = if (tribs == 3) "⚡ INVOCACÃO DIVINA (3 TRIBUTOS):" else "👑 OPÇÃO DE TRIBUTO ACESSÍVEL ($tribs TRIBUTOS):",
-                                    color = Color(0xFFFCD34D),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Sacrificar $sacrificadosNomes para invocar ${cartaSelecionada.nome} (${cartaSelecionada.atk} ATK)!",
-                                    color = Color.White,
-                                    fontSize = 13.sp
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Button(
-                                        onClick = { estado.jogarCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(58.dp)
-                                            .semantics(mergeDescendants = true) {
-                                                contentDescription = "Invocar por Tributo: Sacrificar $sacrificadosNomes para invocar ${cartaSelecionada.nome} em Posição de Ataque com ${cartaSelecionada.atk} de Ataque"
-                                                role = Role.Button
-                                            }
+                                    Text(
+                                        text = if (cartaSelecionada.ehDeusEgipcio) "INVOCAÇÃO DIVINA (3 TRIBUTOS — APENAS EM ATAQUE):" else "INVOCAÇÃO POR TRIBUTO ($tribs TRIBUTOS):",
+                                        color = Color(0xFFFCD34D),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "Sacrificar $sacrificadosNomes para invocar ${cartaSelecionada.nome}!",
+                                        color = Color.White,
+                                        fontSize = 13.sp
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text("👑 Sacrificar p/ ATK (${cartaSelecionada.atk})", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Button(
-                                        onClick = { estado.jogarCartaSelecionada(emAtaque = false, audioVoz = audioVoz) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(58.dp)
-                                            .semantics(mergeDescendants = true) {
-                                                contentDescription = "Invocar por Tributo: Sacrificar $sacrificadosNomes para colocar ${cartaSelecionada.nome} em Posição de Defesa com ${cartaSelecionada.def} de Defesa"
-                                                role = Role.Button
+                                        Button(
+                                            onClick = { estado.jogarCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(58.dp)
+                                                .semantics(mergeDescendants = true) {
+                                                    contentDescription = "Invocar por Tributo: sacrificar $sacrificadosNomes para invocar ${cartaSelecionada.nome} em Posição de Ataque"
+                                                    role = Role.Button
+                                                }
+                                        ) {
+                                            Text("Sacrificar p/ ATK", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                                        }
+                                        if (!cartaSelecionada.ehDeusEgipcio) {
+                                            Button(
+                                                onClick = { estado.jogarCartaSelecionada(emAtaque = false, audioVoz = audioVoz) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(58.dp)
+                                                    .semantics(mergeDescendants = true) {
+                                                        contentDescription = "Baixar por Tributo: sacrificar $sacrificadosNomes para baixar ${cartaSelecionada.nome} oculto em Posição de Defesa com ${cartaSelecionada.def} de Defesa"
+                                                        role = Role.Button
+                                                    }
+                                            ) {
+                                                Text("Baixar p/ DEF (${cartaSelecionada.def})", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                                             }
-                                    ) {
-                                        Text("🛡️ Sacrificar p/ DEF (${cartaSelecionada.def})", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
+                                }
+                            }
+                        } else {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF450A0A)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.5.dp, Color(0xFFEF4444), RoundedCornerShape(12.dp))
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "Opção de Tributo Bloqueada: ${cartaSelecionada.nome} é de Nível ${cartaSelecionada.nivel} e exige $tribs monstro(s) em campo como Tributo, mas seu campo tem apenas ${p.monstrosJogador.size}."
+                                        role = Role.Button
+                                        onClick(label = "Ouvir aviso de tributo") {
+                                            audioVoz.falar("Opção de Tributo Bloqueada: ${cartaSelecionada.nome} exige $tribs monstros no campo como Tributo, mas você tem apenas ${p.monstrosJogador.size}.", interromper = true)
+                                            true
+                                        }
+                                    }
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp).clearAndSetSemantics {}) {
+                                    Text("OPÇÃO DE TRIBUTO BLOQUEADA", color = Color(0xFFFCA5A5), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("${cartaSelecionada.nome} (Nível ${cartaSelecionada.nivel}) exige $tribs monstro(s) como Tributo, mas seu campo tem apenas ${p.monstrosJogador.size}.", color = Color.White, fontSize = 13.sp)
                                 }
                             }
                         }
                     } else {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF450A0A)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.5.dp, Color(0xFFEF4444), RoundedCornerShape(12.dp))
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "Opção de Tributo Bloqueada: ${cartaSelecionada.nome} é de Nível ${cartaSelecionada.nivel} e exige $tribs monstros em campo como Tributo, mas seu campo tem apenas ${p.monstrosJogador.size}. Invoque primeiro monstros de nível 1 a 4."
-                                    role = Role.Button
-                                    onClick(label = "Ouvir aviso de tributo") {
-                                        audioVoz.falar("Opção de Tributo Bloqueada: ${cartaSelecionada.nome} exige $tribs monstros no campo como Tributo, mas você tem apenas ${p.monstrosJogador.size}.", interromper = true)
-                                        true
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { estado.jogarCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(58.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "Invocar ${cartaSelecionada.nome} em Posição de Ataque com ${cartaSelecionada.atk} pontos"
+                                        role = Role.Button
                                     }
-                                }
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("🔒 OPÇÃO DE TRIBUTO BLOQUEADA", color = Color(0xFFFCA5A5), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text("${cartaSelecionada.nome} (Nível ${cartaSelecionada.nivel}) exige $tribs monstro(s) como Tributo, mas seu campo tem apenas ${p.monstrosJogador.size}. Invoque antes monstros nível 1 a 4 para ter tributos suficientes.", color = Color.White, fontSize = 13.sp)
+                            ) {
+                                Text("Invocar em ATK (${cartaSelecionada.atk})", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                             }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { estado.jogarCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(58.dp)
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "Invocar ${cartaSelecionada.nome} em Posição de Ataque com ${cartaSelecionada.atk} pontos"
-                                    role = Role.Button
-                                }
-                        ) {
-                            Text("🗡️ Invocar em ATK (${cartaSelecionada.atk})", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = { estado.jogarCartaSelecionada(emAtaque = false, audioVoz = audioVoz) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(58.dp)
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "Colocar ${cartaSelecionada.nome} em Posição de Defesa com ${cartaSelecionada.def} pontos"
-                                    role = Role.Button
-                                }
-                        ) {
-                            Text("🛡️ Colocar em DEF (${cartaSelecionada.def})", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = { estado.jogarCartaSelecionada(emAtaque = false, audioVoz = audioVoz) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(58.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "Baixar ${cartaSelecionada.nome} oculto em Posição de Defesa com ${cartaSelecionada.def} pontos"
+                                        role = Role.Button
+                                    }
+                            ) {
+                                Text("Baixar em DEF (${cartaSelecionada.def})", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                            }
                         }
                     }
                 }
@@ -2736,68 +2581,195 @@ private fun SecaoArenaDueloYugioh(
         }
     }
 
-    val monstroMagoTempo = p.monstrosJogador.firstOrNull { it.cartaBase.codigoEfeito == "MAGO_TEMPO" }
+    // Efeitos de Ignição (Fase Principal, monstro face para cima)
+    val naFasePrincipal = p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL && p.vezDoJogador
+    val monstroMagoTempo = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "MAGO_TEMPO" }
     if (monstroMagoTempo != null) {
-        val jaUsou = monstroMagoTempo.usouEfeitoNesteTurno
+        val podeUsar = naFasePrincipal && !monstroMagoTempo.usouEfeitoNesteTurno
         Button(
             onClick = { estado.usarEfeitoMagoDoTempo(audioVoz) },
-            enabled = !jaUsou,
+            enabled = podeUsar,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (!jaUsou) Color(0xFF7C3AED) else Color(0xFF475569),
+                containerColor = if (podeUsar) Color(0xFF7C3AED) else Color(0xFF475569),
                 contentColor = Color.White
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = if (jaUsou) {
-                        "Efeito do Mago do Tempo já foi usado neste turno."
+                    contentDescription = if (!podeUsar) {
+                        "Efeito do Mago do Tempo indisponível no momento (só na Fase Principal, 1 vez por turno)."
                     } else {
-                        "Ativar Efeito do Mago do Tempo: Gire a Roleta do Tempo! 50% de chance de acertar e destruir todos os monstros do oponente, ou errar e destruir seus próprios monstros sofrendo dano."
+                        "Ativar Efeito do Mago do Tempo: gire a moeda. Se acertar, destrói todos os monstros do oponente; se errar, destrói seus monstros e causa metade do ATK deles de dano."
                     }
                     role = Role.Button
                 }
         ) {
             Text(
-                text = if (jaUsou) "⏳ MAGO DO TEMPO (JÁ USADO NESTE TURNO)" else "⏳ ATIVAR ROLETA DO MAGO DO TEMPO",
+                text = if (!podeUsar) "MAGO DO TEMPO (INDISPONÍVEL NESTE MOMENTO)" else "ATIVAR MOEDA DO MAGO DO TEMPO",
                 fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.clearAndSetSemantics {}
             )
+        }
+    }
+
+    val monstroRevolver = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "REVOLVER_DRAGON" }
+    if (monstroRevolver != null && p.monstrosOponente.isNotEmpty()) {
+        val podeUsar = naFasePrincipal && !monstroRevolver.usouEfeitoNesteTurno
+        Button(
+            onClick = { estado.usarEfeitoDragaoRevolver(audioVoz) },
+            enabled = podeUsar,
+            colors = ButtonDefaults.buttonColors(containerColor = if (podeUsar) Color(0xFF9333EA) else Color(0xFF475569), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ativar efeito do Dragão Revólver: jogue 3 moedas para tentar destruir o monstro alvo do oponente"
+                    role = Role.Button
+                }
+        ) {
+            Text("ATIVAR DRAGÃO REVÓLVER (3 MOEDAS)", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+
+    val monstroObelisco = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "DEUS_OBELISCO" }
+    if (monstroObelisco != null && p.monstrosJogador.size >= 3 && p.monstrosOponente.isNotEmpty()) {
+        val podeUsar = naFasePrincipal && !monstroObelisco.usouEfeitoNesteTurno
+        Button(
+            onClick = { estado.usarEfeitoObelisco(audioVoz) },
+            enabled = podeUsar,
+            colors = ButtonDefaults.buttonColors(containerColor = if (podeUsar) Color(0xFF1D4ED8) else Color(0xFF475569), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ativar efeito de Obelisco: tributar 2 outros monstros seus para destruir todos os monstros do oponente. Obelisco não poderá atacar neste turno."
+                    role = Role.Button
+                }
+        ) {
+            Text("FÚRIA DE OBELISCO (TRIBUTAR 2)", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+
+    val monstroRa = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "DRAGAO_RA" }
+    if (monstroRa != null && p.lpJogador > 1000 && p.monstrosOponente.isNotEmpty()) {
+        Button(
+            onClick = { estado.usarEfeitoRaDestruir(audioVoz) },
+            enabled = naFasePrincipal,
+            colors = ButtonDefaults.buttonColors(containerColor = if (naFasePrincipal) Color(0xFFB45309) else Color(0xFF475569), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ativar efeito do Dragão Alado de Rá: pagar 1000 Pontos de Vida para destruir o monstro alvo do oponente"
+                    role = Role.Button
+                }
+        ) {
+            Text("CHAMA FÊNIX DE RÁ (PAGAR 1000 LP)", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
         }
     }
 
     // 4. Botões de Combate e Turno
     Text(
-        text = "AÇÕES DE CAMPO E TURNO:",
+        text = "AÇÕES DE CAMPO E TURNO (${p.faseAtual.nomeExibicao.uppercase()}):",
         color = Color(0xFFFFD54F),
         fontSize = 17.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.semantics { heading() }
     )
 
+    val atacantesDisponiveis = p.monstrosJogador.filter { it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
     val proximoAtacante = p.obterProximoMonstroAtacanteJogador()
+    val alvoSelecionado = p.obterAlvoAtaqueOponenteAtual()
+
+    if (atacantesDisponiveis.size > 1 || p.monstrosOponente.size > 1) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (atacantesDisponiveis.size > 1) {
+                Button(
+                    onClick = { estado.alternarAtacanteJogador(audioVoz) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Trocar monstro atacante. Atual: ${proximoAtacante?.cartaBase?.nome ?: "nenhum"}"
+                            role = Role.Button
+                        }
+                ) {
+                    Text("Trocar Atacante", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                }
+            }
+            if (p.monstrosOponente.size > 1) {
+                Button(
+                    onClick = { estado.alternarAlvoAtaqueOponente(audioVoz) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9), contentColor = Color.White),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Trocar alvo do ataque. Alvo atual: ${alvoSelecionado?.falarStatus(false) ?: "nenhum"}"
+                            role = Role.Button
+                        }
+                ) {
+                    Text("Trocar Alvo (${p.indiceAlvoAtaqueSelecionado.coerceIn(0, p.monstrosOponente.lastIndex) + 1}/${p.monstrosOponente.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                }
+            }
+        }
+    }
+
     Button(
-        onClick = { estado.atacarComMonstroJogador(audioVoz) },
+        onClick = { estado.atacarComMonstroJogador(audioVoz, ataqueDiretoToon = false) },
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C), contentColor = Color.White),
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = when {
-                    p.turnoNumero == 1 -> "Atacar Bloqueado: No primeiro turno do duelo não é permitido atacar pelas regras oficiais de Yu-Gi-Oh."
-                    proximoAtacante != null -> "Atacar com seu monstro ${proximoAtacante.cartaBase.nome} (${proximoAtacante.atkAtual} de Ataque)"
+                    p.turnoNumero == 1 -> "Atacar Bloqueado: No Turno 1 do duelo não há Fase de Batalha pelas regras oficiais de Yu-Gi-Oh."
+                    proximoAtacante != null && alvoSelecionado != null -> "Atacar com ${proximoAtacante.cartaBase.nome} (${proximoAtacante.atkAtual} ATK) contra ${alvoSelecionado.falarStatus(false)}"
+                    proximoAtacante != null -> "Ataque Direto com ${proximoAtacante.cartaBase.nome} (${proximoAtacante.atkAtual} ATK)"
                     p.monstrosJogador.isNotEmpty() -> "Atacar com Monstro (Nenhum monstro em Posição de Ataque disponível para atacar neste turno)"
                     else -> "Atacar com Monstro (Você ainda não tem monstro no campo)"
                 }
                 role = Role.Button
             }
     ) {
-        val txtAtk = if (proximoAtacante != null) {
-            "⚔️ ATACAR COM ${proximoAtacante.cartaBase.nome.uppercase()} (${proximoAtacante.atkAtual} ATK)"
-        } else {
-            "⚔️ ATACAR COM MONSTRO"
+        val txtAtk = when {
+            proximoAtacante != null && alvoSelecionado != null -> {
+                val alvoNome = if (alvoSelecionado.oculto) "Monstro Oculto" else alvoSelecionado.cartaBase.nome
+                "ATACAR: ${proximoAtacante.cartaBase.nome.uppercase()} -> $alvoNome"
+            }
+            proximoAtacante != null -> "ATAQUE DIRETO: ${proximoAtacante.cartaBase.nome.uppercase()} (${proximoAtacante.atkAtual} ATK)"
+            else -> "ATACAR COM MONSTRO"
         }
-        Text(txtAtk, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+        Text(txtAtk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+    }
+
+    // Botão de Ataque Direto Toon oficial quando Mundo Toon está ativo e oponente tem monstro não-Toon
+    val podeAtaqueDiretoToon = proximoAtacante != null &&
+        p.turnoNumero > 1 &&
+        proximoAtacante.cartaBase.ehToon &&
+        p.temMundoToonAtivo(doJogador = true) &&
+        p.monstrosOponente.isNotEmpty() &&
+        p.monstrosOponente.none { !it.oculto && it.cartaBase.ehToon }
+    if (podeAtaqueDiretoToon) {
+        Button(
+            onClick = { estado.atacarComMonstroJogador(audioVoz, ataqueDiretoToon = true) },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDB2777), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ataque Direto Toon com ${proximoAtacante!!.cartaBase.nome} (${proximoAtacante.atkAtual} de dano direto graças a Mundo Toon)"
+                    role = Role.Button
+                }
+        ) {
+            Text("ATAQUE DIRETO TOON (${proximoAtacante!!.atkAtual} ATK)", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+        }
     }
 
     Row(
