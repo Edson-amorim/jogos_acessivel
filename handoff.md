@@ -111,6 +111,35 @@
   - **Receitas oficiais de Fusão:** Dragão Branco Supremo (3 Dragões Brancos), Dragão Cibernético Final (3 Dragões Cibernéticos), Rei Ojama (Ojama Amarelo + Preto + Verde), Dragão Caveira Negro (Rei Caveira + Dragão Negro).
   - **Escolha de atacante e alvo do ataque** acessível na tela da Arena (além de botões de Ataque Direto Toon e habilidades de Ignição). IA e Bluetooth unificados com o motor oficial.
 
+### 2.6 Correção do Deck de Bakura, Tabuleiro do Destino, Remoção de Armadilhas, Novas Fusões/Ritual e Auditoria Completa dos 11 Decks Yu-Gi-Oh! (TDD)
+- **Arquivos atualizados:** `MotorYugioh.kt`, `TelaYugiohLuna.kt`, `MotorYugiohTest.kt` e `.gitignore` (**43 testes JUnit no Yu-Gi-Oh!; total geral do app: 78/78 testes passando**; catálogo ampliado para **97 cartas oficiais**, sendo **10 Monstros de Fusão no Deck Adicional**).
+- **Três Fusões Clássicas de Matadores/Mestres de Dragões + Invocação-Ritual + Magias Clássicas (IDs 86 a 97):**
+  - **Gaia, o Matador de Dragões (ID 88):** Fusão de **Gaia, o Cavaleiro Impetuoso (ID 86)** + **Maldição do Dragão (ID 87)**.
+  - **Buster Blader, o Espadachim Destruidor de Dragões (ID 89):** Fusão de **Buster Blader (ID 3)** + **qualquer 1 monstro Dragão** (suporte a material por Tipo em `ReceitaFusaoYugioh`). Não pode atacar diretamente, força Dragões rivais face para cima à Posição de Defesa, ganha `+1000 ATK/DEF` por Dragão no campo/cemitério rival e causa dano perfurante.
+  - **Soldado do Lustro Negro (ID 90)** + **Ritual do Lustro Negro (ID 91)** (Invocação-Ritual tributando níveis somados >= 8 da mão ou campo) + **Cavaleiro Mestre dos Dragões (ID 92)** (Fusão de Soldado do Lustro Negro + Dragão Branco Supremo, 5000/5000, `+500 ATK` por cada outro Dragão seu em campo).
+  - **Espelho do Dragão (ID 93):** Invocação-Fusão de qualquer Dragão de Fusão banindo materiais do campo ou Cemitério.
+  - **Desfazer Magia (ID 94)**, **Mil Facas (ID 95)**, **Explosão Branca de Destruição (ID 96)** e **Bola de Fogo Infernal (ID 97)** adicionadas aos decks correspondentes (Yugi, Kaiba, Joey, Luna e Faraó Atem).
+- **Tabuleiro do Destino com as 4 Cartas Reais de Mensagem Espiritual (`I`, `N`, `A`, `L`) + Santuário Negro:**
+  - Adicionadas as 4 cartas reais de Magia Contínua (**Mensagem Espiritual "I", "N", "A" e "L"**, IDs 70–73): não podem ser ativadas/baixadas manualmente da mão; são puxadas da mão ou do Deck pelo Tabuleiro do Destino na ordem exata `I -> N -> A -> L` (embaralhando o Deck ao puxar do Deck); se a próxima letra não estiver na mão nem no Deck, o Tabuleiro não avança.
+  - Adicionada a Magia de Campo oficial **Santuário Negro (Dark Sanctuary, ID 74)**: permite colocar Mensagens Espirituais nas Zonas de Monstro (imunes a efeitos e ataques, sem bloquear ataques diretos, resolvendo o formato Speed Duel de 3 zonas) e faz o cara-ou-coroa defensivo ao sofrer ataque (se sair cara, nega o ataque e causa metade do ATK como dano).
+  - Ao destruir o Tabuleiro do Destino **ou qualquer única Mensagem Espiritual** (via Tufão Espacial Místico, Espanador de Penas da Harpia ou Campo de Caça das Harpias), o Tabuleiro e todas as Mensagens Espirituais em campo vão imediatamente ao Cemitério.
+- **Nova Mecânica Oficial de Remoção de Magias e Armadilhas:**
+  - Adicionadas 3 cartas oficiais ao catálogo (IDs 67 a 69): **Tufão Espacial Místico (MST)**, **Espanador de Penas da Harpia** (Limitada a 1 cópia) e **Remover Armadilha**, com seleção acessível de alvo na Arena e uso inteligente pela IA + Bluetooth.
+- **Auditoria Completa e Correção de Todos os 11 Decks Predefinidos (20 a 24 cartas válidas no Speed Duel, 0 Fusões no Main Deck, 7 Fusões no Deck Adicional):**
+  - Adicionadas 16 cartas faltantes essenciais ao catálogo (IDs 70 a 85): Mensagens Espirituais I, N, A, L, Santuário Negro, **Paladino Negro (Fusão)**, **Flauta de Invocação de Dragões**, **Dragão Bebê**, **Dragão Milenar (Fusão)**, **Egoísta Elegante**, **Campo de Caça das Harpias**, **Sereia Toon**, **Índice de Conteúdo Toon**, **Herói Elemental Trovão Gigante (Fusão)**, **Sangan** e **Invocação Dupla**.
+  - **Deck 1 (Yugi):** 2x Mago Negro + Buster Blader + Polimerização (**Paladino Negro** no Extra Deck), Sangan, Invocação Dupla, MST e Remover Armadilha.
+  - **Deck 2 (Kaiba):** 3x Dragão Branco + 2x Senhor dos Dragões + 2x **Flauta de Invocação de Dragões** + 2x Saggi e Sangan para **Vírus Esmagador de Cartas oficial** (tributa Trevas <= 1000 ATK e destrói >= 1500 ATK no campo e na mão).
+  - **Deck 3 (Joey):** Dragão Negro + Rei Caveira + 2x Mago do Tempo + 2x **Dragão Bebê** (**Dragão Milenar** e **Dragão Caveira Negro** no Extra Deck), 2x Jinzo, MST e Remover Armadilha.
+  - **Deck 4 (Luna):** Mago Negro + Feiticeira Negra, Dragão Bebê + Mago do Tempo, 3x Dragão Branco, Sangan, MST e Espanador.
+  - **Deck 5 (Mai):** 3x Dama Harpia + 2x **Irmãs de Harpia** (agora Invocação-Especial oficial via **Egoísta Elegante**) + 2x **Egoísta Elegante** + 2x **Campo de Caça das Harpias** (+200 ATK/DEF Besta Alada e destrói Magia/Armadilha ao invocar Harpia) + Espanador + MST.
+  - **Deck 6 (Pegasus):** 3x Mundo Toon + 2x **Índice de Conteúdo Toon** + 3x **Sereia Toon** (sem tributo) + Crânio Toon + Manga Ryu-Ran Toon (com enjoo de invocação, 500 LP por ataque e autodestruição se Mundo Toon cair).
+  - **Deck 7 (Bakura):** 12 monstros Demônio (incluindo Sangan, Kuriboh, Cavaleiro Sem Cabeça, La Jinn, **Diabound Kernel** com 2º efeito oficial de reduzir ATK e banir até a Standby, **Necrofear das Trevas** com Invocação-Especial oficial banindo 3 Demônios e posse de controle na End Phase), 2x Tabuleiro do Destino, as 4 cartas reais I-N-A-L, 2x Santuário Negro e MST.
+  - **Deck 8 (Marik):** 7 monstros sem tributo + 2x **Invocação Dupla** + Sangan para viabilizar os 3 tributos de Rá, Lava Golem + Slifer integrados e MST.
+  - **Deck 9 (Jaden):** removido Senhor dos Dragões inútil; adicionados 3x Sparkman + 3x Clayman + 2x Polimerização para **Herói Elemental Trovão Gigante** (com efeito oficial de descartar 1 e destruir alvo), 2x Arranha-Céu e Invocação Dupla.
+  - **Deck 10 (Exodia):** 5 peças limitadas a 1 cópia + 2x **Sangan** (busca monstros <= 1500 ATK ao ir ao cemitério, priorizando peças do Exodia) + MST.
+  - **Deck 11 (Deuses Egípcios):** 3 Deuses + 2x Sangan + 2x **Invocação Dupla** + tributos rápidos + MST.
+  - **Outros ajustes oficiais:** **Dragão Cibernético Final** com dano perfurante; **Rei Ojama** bloqueando 2 Zonas de Monstro livres do oponente; **Parede de Espelhos** com botão de manter/destruir e proteção sob Jinzo; prioridade de armadilhas e imunidade de alvo corrigidas; **Gearfried** destruindo Equipamento da Necrofear; limpeza de emojis duplicados no TalkBack.
+
 ---
 
 ## 3. Pendências e Próximos Passos (Consultar o Usuário Antes de Executar)

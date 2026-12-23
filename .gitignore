@@ -6,6 +6,8 @@ __pycache__/
 # Android / Gradle builds
 .gradle/
 */.gradle/
+.kotlin/
+*/.kotlin/
 build/
 */build/
 */*/build/
