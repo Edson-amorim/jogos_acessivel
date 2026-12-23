@@ -18,7 +18,7 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val NOME_BANCO = "jogos_da_luna.db"
-        private const val VERSAO_BANCO = 1
+        private const val VERSAO_BANCO = 2
 
         @Volatile
         private var instancia: BancoDadosJogosLuna? = null
@@ -57,10 +57,45 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
             );
             """.trimIndent()
         )
+        criarTabelasCarreiraYugioh(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Upgrade futuro seguro
+        if (oldVersion < 2) {
+            criarTabelasCarreiraYugioh(db)
+        }
+    }
+
+    private fun criarTabelasCarreiraYugioh(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS carreira_yugioh_perfil (
+                nome_jogador TEXT PRIMARY KEY,
+                moedas INTEGER NOT NULL,
+                torneios_carreira_vencidos INTEGER NOT NULL
+            );
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS carreira_yugioh_colecao (
+                nome_jogador TEXT NOT NULL,
+                id_carta INTEGER NOT NULL,
+                quantidade INTEGER NOT NULL,
+                PRIMARY KEY (nome_jogador, id_carta)
+            );
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS carreira_yugioh_deck (
+                nome_jogador TEXT NOT NULL,
+                ordem INTEGER NOT NULL,
+                id_carta INTEGER NOT NULL,
+                PRIMARY KEY (nome_jogador, ordem)
+            );
+            """.trimIndent()
+        )
     }
 
     // ========================================================================
@@ -205,6 +240,119 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
             }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    // ========================================================================
+    // PERSISTÊNCIA DO TORNEIO CARREIRA E LOJA DE CARTAS (YU-GI-OH!)
+    // ========================================================================
+
+    fun carregarCarreiraYugioh(nomeJogador: String): EstadoCarreiraYugioh {
+        return try {
+            val db = readableDatabase
+            var moedas = -1
+            var titulos = 0
+            db.rawQuery(
+                "SELECT moedas, torneios_carreira_vencidos FROM carreira_yugioh_perfil WHERE nome_jogador = ?",
+                arrayOf(nomeJogador)
+            ).use { c ->
+                if (c.moveToFirst()) {
+                    moedas = c.getInt(0)
+                    titulos = c.getInt(1)
+                }
+            }
+            if (moedas < 0) {
+                val nova = EstadoCarreiraYugioh.criarInicial(nomeJogador)
+                salvarCarreiraYugioh(nova)
+                return nova
+            }
+
+            val colecao = mutableMapOf<Int, Int>()
+            db.rawQuery(
+                "SELECT id_carta, quantidade FROM carreira_yugioh_colecao WHERE nome_jogador = ?",
+                arrayOf(nomeJogador)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getInt(0)
+                    val qtd = c.getInt(1)
+                    if (qtd > 0) colecao[id] = qtd
+                }
+            }
+
+            val deck = mutableListOf<Int>()
+            db.rawQuery(
+                "SELECT id_carta FROM carreira_yugioh_deck WHERE nome_jogador = ? ORDER BY ordem ASC",
+                arrayOf(nomeJogador)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    deck.add(c.getInt(0))
+                }
+            }
+
+            if (colecao.isEmpty() || deck.size < PartidaYugiohLuna.MIN_CARTAS_DECK) {
+                val nova = EstadoCarreiraYugioh.criarInicial(nomeJogador)
+                nova.moedas = moedas
+                nova.torneiosCarreiraVencidos = titulos
+                salvarCarreiraYugioh(nova)
+                return nova
+            }
+
+            EstadoCarreiraYugioh(
+                nomeJogador = nomeJogador,
+                moedas = moedas,
+                torneiosCarreiraVencidos = titulos,
+                colecao = colecao,
+                deckCarreiraIds = deck
+            )
+        } catch (_: Exception) {
+            EstadoCarreiraYugioh.criarInicial(nomeJogador)
+        }
+    }
+
+    fun salvarCarreiraYugioh(carreira: EstadoCarreiraYugioh) {
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val perfilVals = ContentValues().apply {
+                    put("nome_jogador", carreira.nomeJogador)
+                    put("moedas", carreira.moedas)
+                    put("torneios_carreira_vencidos", carreira.torneiosCarreiraVencidos)
+                }
+                db.insertWithOnConflict(
+                    "carreira_yugioh_perfil",
+                    null,
+                    perfilVals,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+
+                db.delete("carreira_yugioh_colecao", "nome_jogador = ?", arrayOf(carreira.nomeJogador))
+                for ((idCarta, qtd) in carreira.colecao) {
+                    if (qtd > 0) {
+                        val cv = ContentValues().apply {
+                            put("nome_jogador", carreira.nomeJogador)
+                            put("id_carta", idCarta)
+                            put("quantidade", qtd)
+                        }
+                        db.insert("carreira_yugioh_colecao", null, cv)
+                    }
+                }
+
+                db.delete("carreira_yugioh_deck", "nome_jogador = ?", arrayOf(carreira.nomeJogador))
+                carreira.deckCarreiraIds.forEachIndexed { idx, idCarta ->
+                    val cv = ContentValues().apply {
+                        put("nome_jogador", carreira.nomeJogador)
+                        put("ordem", idx)
+                        put("id_carta", idCarta)
+                    }
+                    db.insert("carreira_yugioh_deck", null, cv)
+                }
+
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (_: Exception) {
         }
     }
 }

@@ -140,6 +140,46 @@
   - **Deck 11 (Deuses Egípcios):** 3 Deuses + 2x Sangan + 2x **Invocação Dupla** + tributos rápidos + MST.
   - **Outros ajustes oficiais:** **Dragão Cibernético Final** com dano perfurante; **Rei Ojama** bloqueando 2 Zonas de Monstro livres do oponente; **Parede de Espelhos** com botão de manter/destruir e proteção sob Jinzo; prioridade de armadilhas e imunidade de alvo corrigidas; **Gearfried** destruindo Equipamento da Necrofear; limpeza de emojis duplicados no TalkBack.
 
+### 2.7 Novo Modo Independente: Torneio Carreira com Loja de Cartas + Motor de IA Inteligente da Luna (TDD)
+- **Modos existentes 100% preservados:** `DUELO_AVULSO`, `TORNEIO` (Torneio da Luna clássico) e `DUELO_BLUETOOTH` permaneceram intactos.
+- **Arquivos criados/atualizados:**
+  - `MotorCarreiraYugioh.kt`: economia completa da Carreira (**Moedas de Duelo**, saldo inicial `300 MD`, Deck Inicial básico de `20 cartas` na coleção), raridades e preços (**Comum** 80 MD, **Rara** 180 MD, **Super Rara** 350 MD, **Lendária** 600 MD; venda por 50% com proteção de mínimo de 20 cartas), **4 Pacotes Surpresa** (3 cartas cada com garantia de raridade: Clássico 200 MD, Dragões e Heróis 280 MD, Sombras e Armadilhas 280 MD, Lendas e Deuses 450 MD), construtor de Deck Carreira restrito à coleção do jogador e `GeradorTorneioCarreiraYugioh` que **sorteia a Luna Inteligente aleatoriamente em qualquer rodada** (Quartas de Final, Semifinal ou Grande Final).
+  - **Premiação do Torneio Carreira:** Quartas = `150 MD` (+100 MD se vencer a Luna), Semifinal = `250 MD` (+100 MD se vencer a Luna), Grande Final = `500 MD` (+150 MD se vencer a Luna), Derrota = `60 MD` de participação.
+  - `MotorIaYugioh.kt`: novo motor tático inteligente em 10 etapas ordenadas para a Luna (e oponentes do Torneio Carreira):
+    1. Compra/busca/campos antes de agir.
+    2. Dano direto letal imediato.
+    3. Remoção cirúrgica de backrow por prioridade (`Tabuleiro do Destino`/`Mensagens Espirituais` > `Necrofear` equipada > `Espadas da Luz` > `Mundo Toon` > `Parede de Espelhos` > `Campo` > oculta).
+    4. Limpeza de campo estratégica (`Raigeki`, `Explosão Branca`, `Mil Facas`, `Lava Golem` e `Buraco Negro` usado **antes** de invocar e apenas em desvantagem, nunca desperdiçado vencendo).
+    5. Invocações Especiais/Ritual/Fusão/Normal/Tributo com postura defensiva inteligente quando mais fraca e prioridade para `Jinzo` contra armadilhas.
+    6. Renascimento pós-limpeza, cura e `Espadas da Luz`.
+    7. Uso tático de efeitos de ignição (`Rá`, `Revólver`, `Trovão Gigante`, `Diabound`, `Mago do Tempo` apenas em desvantagem, `Vírus Esmagador`).
+    8. `Controlador de Inimigos` virando monstros de alto ATK e baixa DEF para Defesa para destruí-los em batalha.
+    9. Mudança de posição, `Limiter Removal` após invocar Máquinas e seleção prioritária de armadilhas.
+    10. Ordem de combate otimizada (do menor ATK para o maior), considerando `Diabound +600`, `Arranha-Céu +1000`, dano perfurante e ataques diretos Toon.
+    - `gerarDeckInteligenteLuna` monta deck equilibrado de 20 cartas com mínimo de 7–8 monstros sem tributo, remoção de backrow e contra-estratégia baseada nas jogadas aprendidas do usuário.
+  - `BancoDadosJogosLuna.kt` (SQLite versão 2): novas tabelas `carreira_yugioh_perfil`, `carreira_yugioh_colecao` e `carreira_yugioh_deck` com migração segura (`CREATE TABLE IF NOT EXISTS`) em `onCreate` e `onUpgrade`, preservando todos os dados anteriores.
+  - `TelaCarreiraLojaYugioh.kt` + integração em `TelaYugiohLuna.kt` e `MotorYugioh.kt` (`ModoJogoYugioh.TORNEIO_CARREIRA`): novas telas acessíveis (`CARREIRA_HUB`, `LOJA_CARTAS` com pacotes/filtros/compra/venda, `DECK_CARREIRA`, banner na Arena e tela pós-duelo com premiação e acesso direto à Loja).
+  - **TDD + Release validados:** `MotorCarreiraEIaYugiohTest.kt` (8 testes novos) somados à suíte completa = **86/86 testes JUnit passando (0 falhas, 0 erros)**, `lintVitalRelease` e `assembleRelease` verdes.
+
+### 2.8 Refatoração Estrutural Completa do Aplicativo Android
+- **Objetivo:** eliminar os 3 arquivos monolíticos acima de 3.600 linhas (`MainActivity.kt`, `MotorYugioh.kt` e `TelaYugiohLuna.kt`), preservando 100% das regras, da API pública, do pacote `com.edson.dominoacessivel` e da acessibilidade TalkBack.
+- **Modularização do Motor de Yu-Gi-Oh! (`MotorYugioh.kt` de 3.666 → 1.640 linhas):**
+  - `ModelosYugioh.kt`: enums, modelos de carta, monstro em campo, backrow, decks, torneio, resultados e receitas de fusão.
+  - `CatalogoYugioh.kt`: catálogo oficial de 97 cartas, 11 decks predefinidos, gerador aleatório da Luna e `CatalogoFusoesYugioh` (10 receitas).
+  - `MotorYugiohEfeitos.kt`: extensões de `PartidaYugiohLuna` para ativação de magias e habilidades de ignição.
+  - `MotorYugiohCombate.kt`: extensões de `PartidaYugiohLuna` para resolução unificada de combate e dano de LP.
+  - `MotorYugiohFusoes.kt`: extensões de `PartidaYugiohLuna` para Polimerização e Espelho do Dragão.
+- **Modularização das Telas de Yu-Gi-Oh! (`TelaYugiohLuna.kt` de 3.627 → ~865 linhas):**
+  - `EstadoYugiohLuna.kt`: enum `SubTelaYugioh` e controlador `EstadoYugiohLuna` (duelos, torneios, carreira, Bluetooth e teclado).
+  - `ComponentesYugioh.kt`: `MAPA_IMAGENS_CARTAS_YUGIOH`, `obterIdRecursoCarta` e `CardMonstroVisual`.
+  - `TelaArenaYugioh.kt`: `SecaoArenaDueloYugioh`.
+  - `TelaYugiohLuna.kt`: casca principal, seleção de deck, personalizador, sala Bluetooth e fim de duelo, com limpeza de emojis falados pelo TalkBack (`heading()` + `clearAndSetSemantics {}` em `SecaoBluetoothYugioh` e `SecaoFimDueloYugioh`).
+- **Modularização de `MainActivity.kt` (de 3.667 → ~1.000 linhas):**
+  - `TelaMenusPrincipais.kt`: `BarraAnuncioLiveRegion`, tela de nome, seleção de jogos, menu principal do Dominó, escolha de parceiro e tela de ajuda.
+  - `TelaDominoLuna.kt`: lógica completa e telas Compose do Dominó Acessível (`TelaPartida`, `TelaFimPartida`).
+  - `TelaTrucoLuna.kt`: lógica completa e telas Compose do Truco Paulista (`TelaPartidaTruco`, `TelaFimPartidaTruco`).
+- **Validação final:** **86/86 testes JUnit passando (0 falhas, 0 erros)**, `lintVitalRelease` e `assembleRelease` sem erros nem avisos, APK atualizado em `C:\jogos_acessivels\JogosDaLuna.apk` e `G:\Meu Drive\JogosDaLuna.apk`, e enviado ao GitHub (`origin/main`).
+
 ---
 
 ## 3. Pendências e Próximos Passos (Consultar o Usuário Antes de Executar)
