@@ -18,7 +18,7 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val NOME_BANCO = "jogos_da_luna.db"
-        private const val VERSAO_BANCO = 2
+        private const val VERSAO_BANCO = 3
 
         @Volatile
         private var instancia: BancoDadosJogosLuna? = null
@@ -58,12 +58,30 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
             """.trimIndent()
         )
         criarTabelasCarreiraYugioh(db)
+        criarTabelaBaralhoProprioYugioh(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             criarTabelasCarreiraYugioh(db)
         }
+        if (oldVersion < 3) {
+            criarTabelaBaralhoProprioYugioh(db)
+        }
+    }
+
+    private fun criarTabelaBaralhoProprioYugioh(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS baralho_proprio_yugioh (
+                nome_jogador TEXT NOT NULL,
+                secao TEXT NOT NULL,
+                ordem INTEGER NOT NULL,
+                id_carta INTEGER NOT NULL,
+                PRIMARY KEY (nome_jogador, secao, ordem)
+            );
+            """.trimIndent()
+        )
     }
 
     private fun criarTabelasCarreiraYugioh(db: SQLiteDatabase) {
@@ -348,6 +366,63 @@ class BancoDadosJogosLuna(context: Context) : SQLiteOpenHelper(
                     db.insert("carreira_yugioh_deck", null, cv)
                 }
 
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    // ========================================================================
+    // PERSISTÊNCIA DO BARALHO PRÓPRIO MONTADO PELO JOGADOR (YU-GI-OH!)
+    // ========================================================================
+
+    fun carregarBaralhoProprioYugioh(nomeJogador: String): Pair<List<Int>, List<Int>>? {
+        return try {
+            val db = readableDatabase
+            val principal = mutableListOf<Int>()
+            val adicional = mutableListOf<Int>()
+            db.rawQuery(
+                "SELECT secao, id_carta FROM baralho_proprio_yugioh WHERE nome_jogador = ? ORDER BY ordem ASC",
+                arrayOf(nomeJogador)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val secao = c.getString(0)
+                    val id = c.getInt(1)
+                    if (secao == "EXTRA") adicional.add(id) else principal.add(id)
+                }
+            }
+            if (principal.isEmpty() && adicional.isEmpty()) null else (principal to adicional)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun salvarBaralhoProprioYugioh(nomeJogador: String, idsPrincipal: List<Int>, idsExtra: List<Int>) {
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("baralho_proprio_yugioh", "nome_jogador = ?", arrayOf(nomeJogador))
+                idsPrincipal.forEachIndexed { idx, idCarta ->
+                    val cv = ContentValues().apply {
+                        put("nome_jogador", nomeJogador)
+                        put("secao", "MAIN")
+                        put("ordem", idx)
+                        put("id_carta", idCarta)
+                    }
+                    db.insert("baralho_proprio_yugioh", null, cv)
+                }
+                idsExtra.forEachIndexed { idx, idCarta ->
+                    val cv = ContentValues().apply {
+                        put("nome_jogador", nomeJogador)
+                        put("secao", "EXTRA")
+                        put("ordem", idx)
+                        put("id_carta", idCarta)
+                    }
+                    db.insert("baralho_proprio_yugioh", null, cv)
+                }
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()

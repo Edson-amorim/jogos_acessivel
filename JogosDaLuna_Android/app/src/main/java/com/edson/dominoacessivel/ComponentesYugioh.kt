@@ -53,7 +53,44 @@ private val MAPA_IMAGENS_CARTAS_YUGIOH: Map<Int, Int> = mapOf(
     83 to R.drawable.carta_55, 84 to R.drawable.carta_5, 85 to R.drawable.carta_24,
     86 to R.drawable.carta_11, 87 to R.drawable.carta_8, 88 to R.drawable.carta_13, 89 to R.drawable.carta_3,
     90 to R.drawable.carta_3, 91 to R.drawable.carta_23, 92 to R.drawable.carta_44, 93 to R.drawable.carta_14,
-    94 to R.drawable.carta_21, 95 to R.drawable.carta_1, 96 to R.drawable.carta_13, 97 to R.drawable.carta_8
+    94 to R.drawable.carta_21, 95 to R.drawable.carta_1, 96 to R.drawable.carta_13, 97 to R.drawable.carta_8,
+    98 to R.drawable.carta_13, 99 to R.drawable.carta_9, 100 to R.drawable.carta_8, 101 to R.drawable.carta_15,
+    102 to R.drawable.carta_8, 103 to R.drawable.carta_15, 104 to R.drawable.carta_13, 105 to R.drawable.carta_16,
+    106 to R.drawable.carta_15, 107 to R.drawable.carta_5, 108 to R.drawable.carta_6, 109 to R.drawable.carta_7,
+    110 to R.drawable.carta_2, 111 to R.drawable.carta_11, 112 to R.drawable.carta_9, 113 to R.drawable.carta_54,
+    114 to R.drawable.carta_19, 115 to R.drawable.carta_11, 116 to R.drawable.carta_13, 117 to R.drawable.carta_17,
+    118 to R.drawable.carta_1, 119 to R.drawable.carta_10, 120 to R.drawable.carta_8, 121 to R.drawable.carta_1,
+    122 to R.drawable.carta_13, 123 to R.drawable.carta_6, 124 to R.drawable.carta_1, 125 to R.drawable.carta_2,
+    126 to R.drawable.carta_6, 127 to R.drawable.carta_13, 128 to R.drawable.carta_7, 129 to R.drawable.carta_8,
+    130 to R.drawable.carta_15, 131 to R.drawable.carta_1, 132 to R.drawable.carta_13, 133 to R.drawable.carta_11,
+    134 to R.drawable.carta_8, 135 to R.drawable.carta_3, 136 to R.drawable.carta_8, 137 to R.drawable.carta_13,
+    138 to R.drawable.carta_11, 139 to R.drawable.carta_19, 140 to R.drawable.carta_17,
+    141 to R.drawable.carta_25, 142 to R.drawable.carta_25, 143 to R.drawable.carta_24, 144 to R.drawable.carta_25,
+    145 to R.drawable.carta_26, 146 to R.drawable.carta_23, 147 to R.drawable.carta_23, 148 to R.drawable.carta_39,
+    149 to R.drawable.carta_57, 150 to R.drawable.carta_25, 151 to R.drawable.carta_21, 152 to R.drawable.carta_23,
+    153 to R.drawable.carta_28, 154 to R.drawable.carta_29, 155 to R.drawable.carta_30, 156 to R.drawable.carta_23,
+    157 to R.drawable.carta_28, 158 to R.drawable.carta_29, 159 to R.drawable.carta_30,
+    160 to R.drawable.carta_55, 161 to R.drawable.carta_56, 162 to R.drawable.carta_55, 163 to R.drawable.carta_54,
+    164 to R.drawable.carta_54, 165 to R.drawable.carta_54, 166 to R.drawable.carta_5, 167 to R.drawable.carta_19,
+    168 to R.drawable.carta_7, 169 to R.drawable.carta_7, 170 to R.drawable.carta_7, 171 to R.drawable.carta_7,
+    172 to R.drawable.carta_3, 173 to R.drawable.carta_1, 174 to R.drawable.carta_2, 175 to R.drawable.carta_11,
+    176 to R.drawable.carta_3, 177 to R.drawable.carta_13, 178 to R.drawable.carta_13, 179 to R.drawable.carta_44,
+    180 to R.drawable.carta_13, 181 to R.drawable.carta_44, 182 to R.drawable.carta_8, 183 to R.drawable.carta_8,
+    184 to R.drawable.carta_8, 185 to R.drawable.carta_51, 186 to R.drawable.carta_52, 187 to R.drawable.carta_37,
+    188 to R.drawable.carta_23, 189 to R.drawable.carta_37, 190 to R.drawable.carta_35, 191 to R.drawable.carta_60,
+    192 to R.drawable.carta_60, 193 to R.drawable.carta_13, 194 to R.drawable.carta_8, 195 to R.drawable.carta_13,
+    196 to R.drawable.carta_37, 197 to R.drawable.carta_12, 198 to R.drawable.carta_13, 199 to R.drawable.carta_6,
+    200 to R.drawable.carta_6, 201 to R.drawable.carta_35, 202 to R.drawable.carta_1, 203 to R.drawable.carta_8,
+    204 to R.drawable.carta_13, 205 to R.drawable.carta_8, 206 to R.drawable.carta_19, 207 to R.drawable.carta_13,
+    208 to R.drawable.carta_19, 209 to R.drawable.carta_13, 210 to R.drawable.carta_8, 211 to R.drawable.carta_11,
+    212 to R.drawable.carta_8, 213 to R.drawable.carta_17, 214 to R.drawable.carta_13, 215 to R.drawable.carta_6,
+    216 to R.drawable.carta_22, 217 to R.drawable.carta_21, 218 to R.drawable.carta_24, 219 to R.drawable.carta_24,
+    220 to R.drawable.carta_23, 221 to R.drawable.carta_24, 222 to R.drawable.carta_24, 223 to R.drawable.carta_23,
+    224 to R.drawable.carta_1, 225 to R.drawable.carta_22, 226 to R.drawable.carta_1, 227 to R.drawable.carta_14,
+    228 to R.drawable.carta_25, 229 to R.drawable.carta_57, 230 to R.drawable.carta_57, 231 to R.drawable.carta_28,
+    232 to R.drawable.carta_28, 233 to R.drawable.carta_28, 234 to R.drawable.carta_28, 235 to R.drawable.carta_30,
+    236 to R.drawable.carta_29, 237 to R.drawable.carta_1, 238 to R.drawable.carta_29, 239 to R.drawable.carta_29,
+    240 to R.drawable.carta_31
 )
 
 /**
@@ -61,7 +98,32 @@ private val MAPA_IMAGENS_CARTAS_YUGIOH: Map<Int, Int> = mapOf(
  * desencorajado pelo Android Lint e inseguro com isShrinkResources = true).
  */
 fun obterIdRecursoCarta(idCarta: Int): Int {
-    return MAPA_IMAGENS_CARTAS_YUGIOH[idCarta] ?: R.drawable.carta_1
+    MAPA_IMAGENS_CARTAS_YUGIOH[idCarta]?.let { return it }
+    val carta = CatalogoYugiohLuna.todasAsCartas.firstOrNull { it.id == idCarta } ?: return R.drawable.carta_1
+    return when (carta.tipo) {
+        TipoCartaYugioh.MAGIA -> when (carta.subtipoBackrow) {
+            SubtipoMagiaArmadilhaYugioh.CAMPO -> R.drawable.carta_57
+            SubtipoMagiaArmadilhaYugioh.EQUIPAMENTO -> R.drawable.carta_25
+            SubtipoMagiaArmadilhaYugioh.RITUAL -> R.drawable.carta_23
+            else -> R.drawable.carta_24
+        }
+        TipoCartaYugioh.ARMADILHA -> when (carta.subtipoBackrow) {
+            SubtipoMagiaArmadilhaYugioh.CONTINUA -> R.drawable.carta_31
+            SubtipoMagiaArmadilhaYugioh.RESPOSTA -> R.drawable.carta_29
+            else -> R.drawable.carta_28
+        }
+        TipoCartaYugioh.MONSTRO -> when (carta.tipoMonstro) {
+            TipoMonstroYugioh.DRAGAO -> R.drawable.carta_13
+            TipoMonstroYugioh.MAGO -> R.drawable.carta_1
+            TipoMonstroYugioh.GUERREIRO -> R.drawable.carta_3
+            TipoMonstroYugioh.DEMONIO -> R.drawable.carta_37
+            TipoMonstroYugioh.MAQUINA -> R.drawable.carta_51
+            TipoMonstroYugioh.BESTA_ALADA -> R.drawable.carta_17
+            TipoMonstroYugioh.ROCHA -> R.drawable.carta_7
+            TipoMonstroYugioh.BESTA_DIVINA -> R.drawable.carta_42
+            else -> R.drawable.carta_15
+        }
+    }
 }
 
 @Composable

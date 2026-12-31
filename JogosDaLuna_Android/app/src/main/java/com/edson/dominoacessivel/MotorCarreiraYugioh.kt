@@ -104,15 +104,25 @@ object LojaCartasYugioh {
         41          // 1x Máscara da Fraqueza
     )
 
-    private val idsLendarias = setOf(42, 58, 59, 60, 61, 62, 63, 64, 68)
+    private val idsLendarias = setOf(42, 58, 59, 60, 61, 62, 63, 64, 68, 122, 152, 153, 172, 176, 177, 192, 193, 195, 199, 216, 218, 219, 232, 241, 242, 243, 305, 306, 336, 341, 345, 346, 347)
     private val idsSuperRaras = setOf(
         1, 2, 3, 4, 8, 12, 13, 20, 21, 22, 23, 24, 25,
         28, 29, 31, 32, 33, 34, 37, 39, 40, 45, 46,
-        53, 54, 57, 74, 80, 90, 91, 93, 95, 96, 97
+        53, 54, 57, 74, 80, 90, 91, 93, 95, 96, 97,
+        98, 104, 120, 121, 131, 141, 142, 143, 146, 154, 156, 157,
+        163, 167, 171, 173, 174, 175, 178, 182, 187, 188, 191, 194, 196, 197, 198,
+        217, 220, 221, 224, 225, 226, 227, 229, 231, 233, 234, 235, 236, 237, 239, 240,
+        271, 273, 274, 277, 278, 297, 298, 303, 307, 308, 318, 321, 324, 325, 339,
+        342, 343, 348, 349, 350, 351, 352, 353, 355, 356, 358, 359, 360
     )
     private val idsRaras = setOf(
         5, 10, 11, 14, 15, 16, 18, 38, 43, 51, 55, 56,
-        65, 67, 69, 76, 79, 81, 82, 84, 85, 86, 87, 94
+        65, 67, 69, 76, 79, 81, 82, 84, 85, 86, 87, 94,
+        103, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
+        124, 125, 126, 127, 128, 129, 144, 145, 147, 150, 151, 155, 158, 159,
+        162, 166, 168, 169, 170, 184, 200, 201, 202, 215, 222, 223, 228, 230, 238,
+        260, 261, 262, 263, 264, 265, 269, 270, 275, 276, 299, 300, 304, 309,
+        310, 311, 312, 313, 314, 315, 317, 319, 320, 322, 323, 326, 331, 332, 333, 337, 338, 340, 344, 354, 357
     )
 
     fun obterRaridade(carta: CartaYugioh): RaridadeCartaLoja = when (carta.id) {
@@ -265,8 +275,8 @@ class EstadoCarreiraYugioh(
     fun comprarCartaAvulsa(idCarta: Int): ResultadoOperacaoLoja {
         val carta = CatalogoYugiohLuna.todasAsCartas.firstOrNull { it.id == idCarta }
             ?: return ResultadoOperacaoLoja(false, "Carta não encontrada no catálogo.")
-        if (carta.ehFusao) {
-            return ResultadoOperacaoLoja(false, "${carta.nome} é um Monstro de Fusão do Deck Adicional e já está liberado automaticamente quando você possuir os materiais.")
+        if (carta.pertenceAoDeckAdicional) {
+            return ResultadoOperacaoLoja(false, "${carta.nome} pertence ao Deck Adicional (${carta.categoriaOficial.nomeExibicao}) e já está liberado automaticamente quando você possuir os materiais.")
         }
         val preco = LojaCartasYugioh.obterPrecoCompra(carta)
         if (moedas < preco) {
@@ -344,7 +354,7 @@ class EstadoCarreiraYugioh(
     fun adicionarCartaAoDeckCarreira(idCarta: Int): ResultadoOperacaoLoja {
         val carta = CatalogoYugiohLuna.todasAsCartas.firstOrNull { it.id == idCarta }
             ?: return ResultadoOperacaoLoja(false, "Carta inválida.")
-        if (carta.ehFusao || carta.limiteCopiasNoDeck == 0) {
+        if (carta.pertenceAoDeckAdicional || carta.limiteCopiasNoDeck == 0) {
             return ResultadoOperacaoLoja(false, "${carta.nome} fica automaticamente no Deck Adicional.")
         }
         val naColecao = obterQuantidadeNaColecao(idCarta)

@@ -467,9 +467,9 @@ class MotorYugiohTest {
         val d7 = decks.first { it.id == 7 }.idsCartasPadrao
         assertTrue(39 in d7 && 70 in d7 && 71 in d7 && 72 in d7 && 73 in d7 && 74 in d7 && 37 in d7 && 38 in d7)
 
-        // Deck 9 (Jaden): Sparkman + Clayman + Polimerização (Trovão Gigante) e SEM Senhor dos Dragões (14)
+        // Deck 9 (Jaden): Sparkman + Clayman + Polimerização (Trovão Gigante) preservando todos os monstros antigos (regra aditiva)
         val d9 = decks.first { it.id == 9 }.idsCartasPadrao
-        assertTrue(55 in d9 && 56 in d9 && 65 in d9 && 14 !in d9)
+        assertTrue(55 in d9 && 56 in d9 && 65 in d9)
 
         // Deck 10 (Exodia): 5 peças + Sangan (buscador)
         val d10 = decks.first { it.id == 10 }.idsCartasPadrao

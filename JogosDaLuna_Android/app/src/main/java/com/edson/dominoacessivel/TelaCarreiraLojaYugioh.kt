@@ -21,9 +21,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -270,47 +268,26 @@ fun SecaoLojaCartasYugioh(
         modifier = Modifier.semantics { heading() }
     )
 
-    val filtros = listOf(
-        null to "Todas",
-        TipoCartaYugioh.MONSTRO to "Monstros",
-        TipoCartaYugioh.MAGIA to "Magias",
-        TipoCartaYugioh.ARMADILHA to "Armadilhas"
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        filtros.forEach { (tipo, rotulo) ->
-            val ativo = estado.filtroLojaTipo == tipo
-            Button(
-                onClick = {
-                    estado.filtroLojaTipo = tipo
-                    audioVoz.tocarNavegar()
-                    audioVoz.falar("Filtro da loja alterado para: $rotulo.", interromper = true)
-                    estado.versao++
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (ativo) Color(0xFF1D4ED8) else Color(0xFF1E293B),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "Filtrar loja por $rotulo"
-                        selected = ativo
-                        if (ativo) stateDescription = "Selecionado"
-                        role = Role.Button
-                    }
-            ) {
-                Text(rotulo, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
-            }
+    val cartasLojaBase = LojaCartasYugioh.cartasVendaveisNaLoja()
+    PainelFiltroTiposCartasYugioh(
+        cartasBase = cartasLojaBase,
+        idsNoBaralho = carreira.colecao.keys,
+        filtroAtual = estado.filtroLojaDetalhado,
+        expandidoSubtipos = estado.mostrarSubtiposLoja,
+        incluirBotaoNoBaralho = false,
+        incluirDeckAdicional = false,
+        audioVoz = audioVoz,
+        aoSelecionarFiltro = { novoFiltro ->
+            estado.filtroLojaDetalhado = novoFiltro
+            estado.versao++
+        },
+        aoAlternarExpandirSubtipos = {
+            estado.mostrarSubtiposLoja = !estado.mostrarSubtiposLoja
+            estado.versao++
         }
-    }
+    )
 
-    val listaFiltrada = LojaCartasYugioh.cartasVendaveisNaLoja().filter {
-        estado.filtroLojaTipo == null || it.tipo == estado.filtroLojaTipo
-    }
+    val listaFiltrada = estado.filtroLojaDetalhado.aplicar(cartasLojaBase)
 
     listaFiltrada.forEach { carta ->
         val raridade = LojaCartasYugioh.obterRaridade(carta)
@@ -389,14 +366,14 @@ fun SecaoDeckCarreiraYugioh(
     val carreira = estado.garantirCarreiraCarregada(nomeJogador)
 
     Text(
-        text = "MONTAR DECK DA CARREIRA (${carreira.deckCarreiraIds.size} de 20 a 30 cartas)",
+        text = "MONTAR DECK DA CARREIRA (${carreira.deckCarreiraIds.size} de ${PartidaYugiohLuna.MIN_CARTAS_DECK} a ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas)",
         color = Color(0xFFFFD54F),
         fontSize = 18.sp,
         fontWeight = FontWeight.ExtraBold,
         modifier = Modifier.semantics { heading() }
     )
     Text(
-        text = "Apenas cartas presentes na sua coleção podem entrar neste Deck. Os ${CatalogoYugiohLuna.cartasExtraDeckPadrao.size} Monstros de Fusão ficam automaticamente no Deck Adicional.",
+        text = "Apenas cartas presentes na sua coleção podem entrar neste Deck. Os ${CatalogoYugiohLuna.cartasExtraDeckPadrao.size} Monstros do Deck Adicional (Fusão, Sincro, Xyz e Link) ficam disponíveis automaticamente.",
         color = Color(0xFFCBD5E1),
         fontSize = 13.sp
     )
@@ -423,9 +400,29 @@ fun SecaoDeckCarreiraYugioh(
         Text("Concluir e Voltar à Carreira", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
     }
 
-    val cartasPossuidas = LojaCartasYugioh.cartasVendaveisNaLoja().filter {
+    val todasPossuidas = LojaCartasYugioh.cartasVendaveisNaLoja().filter {
         carreira.obterQuantidadeNaColecao(it.id) > 0
     }
+
+    PainelFiltroTiposCartasYugioh(
+        cartasBase = todasPossuidas,
+        idsNoBaralho = carreira.deckCarreiraIds,
+        filtroAtual = estado.filtroDeckCarreira,
+        expandidoSubtipos = estado.mostrarSubtiposDeckCarreira,
+        incluirBotaoNoBaralho = true,
+        incluirDeckAdicional = false,
+        audioVoz = audioVoz,
+        aoSelecionarFiltro = { novoFiltro ->
+            estado.filtroDeckCarreira = novoFiltro
+            estado.versao++
+        },
+        aoAlternarExpandirSubtipos = {
+            estado.mostrarSubtiposDeckCarreira = !estado.mostrarSubtiposDeckCarreira
+            estado.versao++
+        }
+    )
+
+    val cartasPossuidas = estado.filtroDeckCarreira.aplicar(todasPossuidas, carreira.deckCarreiraIds)
 
     cartasPossuidas.forEach { carta ->
         val naColecao = carreira.obterQuantidadeNaColecao(carta.id)

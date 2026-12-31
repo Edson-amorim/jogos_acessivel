@@ -130,6 +130,57 @@ fun PartidaYugiohLuna.obterFusoesEspelhoDoDragaoPossiveis(paraJogador: Boolean):
     return resultado
 }
 
+internal fun PartidaYugiohLuna.aplicarEfeitosEntradaFusao(
+    monstroFusao: MonstroEmCampoYugioh,
+    paraJogador: Boolean
+): String {
+    if (temDrenarHabilidadesAtivo()) return ""
+    val campo = if (paraJogador) monstrosJogador else monstrosOponente
+    if (!campo.contains(monstroFusao)) return ""
+    val campoRival = if (paraJogador) monstrosOponente else monstrosJogador
+
+    return when (monstroFusao.cartaBase.codigoEfeito) {
+        "OS_MAGOS_NEGROS" -> {
+            val c = comprarCarta(paraJogador)
+            if (paraJogador && c != null) " Efeito de Os Magos Negros: comprou ${c.nome}!" else " Efeito de Os Magos Negros: comprou 1 carta!"
+        }
+        "COMETA_METEORO" -> {
+            aplicarDanoLp(paraJogador = !paraJogador, dano = 1200)
+            val lpRival = if (paraJogador) lpOponente else lpJogador
+            " Efeito de Dragão Negro Cometa Meteoro: causou 1200 de dano direto (LP rival: $lpRival)!"
+        }
+        "THOUSAND_EYES" -> {
+            val alvo = campoRival.filter { !it.oculto && podeSerAlvoDeEfeito(it) }.maxByOrNull { it.atkAtual } ?: return ""
+            val atkAbs = alvo.atkAtual
+            val defAbs = alvo.defAtual
+            destruirMonstro(alvo, doJogador = !paraJogador, destruidoPeloOponente = true)
+            monstroFusao.atkBasePersonalizado = atkAbs
+            monstroFusao.defBasePersonalizada = defAbs
+            recalcularEfeitosContinuos()
+            " Efeito de Mil-Olhos Restritos: absorveu ${alvo.cartaBase.nome} ($atkAbs ATK / $defAbs DEF)!"
+        }
+        "SUPREME_KING_ZARC" -> {
+            val prot = tentarProtegerComStardust(!paraJogador, "o efeito de Rei Supremo Z-ARC")
+            if (prot != null) return " $prot"
+            val monstrosRival = campoRival.filter { !it.ehMensagemEspiritualMonstro }.toList()
+            monstrosRival.forEach { destruirMonstro(it, doJogador = !paraJogador, destruidoPeloOponente = true) }
+            destruirTodasBackrows(doJogador = !paraJogador)
+            recalcularEfeitosContinuos()
+            " Efeito de Rei Supremo Z-ARC: destruiu todas as cartas do campo do oponente!"
+        }
+        "CHIMERATECH_RAMPAGE" -> {
+            var destruidas = 0
+            repeat(2) {
+                if (contarAlvosBackrow(doJogador = !paraJogador) > 0) {
+                    if (destruirCartaBackrow(doJogador = !paraJogador, indiceUnificado = 0) != null) destruidas++
+                }
+            }
+            if (destruidas > 0) " Efeito de Dragão Chimeratech Rampage: destruiu $destruidas Magia(s)/Armadilha(s) do oponente!" else ""
+        }
+        else -> ""
+    }
+}
+
 internal fun PartidaYugiohLuna.executarFusaoEspelhoDoDragao(
     paraJogador: Boolean,
     receita: ReceitaFusaoYugioh,
@@ -142,6 +193,7 @@ internal fun PartidaYugiohLuna.executarFusaoEspelhoDoDragao(
     val invocadosCorretamente = if (paraJogador) idsExtraDeckInvocadosCorretamenteJogador else idsExtraDeckInvocadosCorretamenteOponente
 
     val nomesBanidos = mutableListOf<String>()
+    val txtSaida = mutableListOf<String>()
     for (idMat in receita.idsMateriaisExigidos) {
         val noCem = cemiterio.firstOrNull { it.id == idMat }
         if (noCem != null) {
@@ -151,8 +203,12 @@ internal fun PartidaYugiohLuna.executarFusaoEspelhoDoDragao(
         } else {
             val emCampo = campo.first { !it.ehMensagemEspiritualMonstro && it.cartaBase.id == idMat }
             campo.remove(emCampo)
+            val donoOrig = emCampo.donoOriginalEhJogador ?: paraJogador
+            descartarMateriasXyzParaCemiterio(emCampo, donoEhJogador = donoOrig)
             limparEquipamentoNecrofearVinculado(emCampo)
-            banidas.add(emCampo.cartaBase)
+            (if (donoOrig) cartasBanidasJogador else cartasBanidasOponente).add(emCampo.cartaBase)
+            val az = dispararSaidaDeCampoAbsoluteZero(emCampo, controladorEhJogador = paraJogador)
+            if (az.isNotBlank()) txtSaida.add(az)
             nomesBanidos.add(emCampo.cartaBase.nome)
         }
     }
@@ -165,15 +221,18 @@ internal fun PartidaYugiohLuna.executarFusaoEspelhoDoDragao(
         } else {
             val emCampo = campo.first { !it.ehMensagemEspiritualMonstro && it.cartaBase.tipoMonstro == tipoMat }
             campo.remove(emCampo)
+            val donoOrig = emCampo.donoOriginalEhJogador ?: paraJogador
+            descartarMateriasXyzParaCemiterio(emCampo, donoEhJogador = donoOrig)
             limparEquipamentoNecrofearVinculado(emCampo)
-            banidas.add(emCampo.cartaBase)
+            (if (donoOrig) cartasBanidasJogador else cartasBanidasOponente).add(emCampo.cartaBase)
+            val az = dispararSaidaDeCampoAbsoluteZero(emCampo, controladorEhJogador = paraJogador)
+            if (az.isNotBlank()) txtSaida.add(az)
             nomesBanidos.add(emCampo.cartaBase.nome)
         }
     }
 
     val cartaFusao = extra.first { it.id == receita.idMonstroFusao }
     extra.remove(cartaFusao)
-    invocadosCorretamente.add(cartaFusao.id)
     val monstroFusao = MonstroEmCampoYugioh(
         cartaBase = cartaFusao,
         atkAtual = cartaFusao.atk,
@@ -186,8 +245,15 @@ internal fun PartidaYugiohLuna.executarFusaoEspelhoDoDragao(
     )
     campo.add(monstroFusao)
     recalcularEfeitosContinuos()
-    val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(monstroFusao, paraJogador)
-    return "Espelho do Dragão ativado! Baniu ${nomesBanidos.joinToString(" + ")} e Invocou por Fusão ${cartaFusao.nome} (${monstroFusao.atkAtual} ATK)!$txtSlifer"
+    val txtResp = verificarArmadilhasRespostaInvocacao(monstroFusao, paraJogador)
+    val anulada = txtResp.contains("foi anulada")
+    if (!anulada) {
+        invocadosCorretamente.add(cartaFusao.id)
+    }
+    val txtEntrada = if (!anulada) aplicarEfeitosEntradaFusao(monstroFusao, paraJogador) else ""
+    val txtSlifer = if (campo.contains(monstroFusao)) verificarEfeitoSliferOponenteNaInvocacao(monstroFusao, paraJogador) else ""
+    verificarFimDeDuelo()
+    return "Espelho do Dragão ativado! Baniu ${nomesBanidos.joinToString(" + ")} e Invocou por Fusão ${cartaFusao.nome} (${monstroFusao.atkAtual} ATK)!$txtResp$txtEntrada${txtSaida.joinToString("")}$txtSlifer"
 }
 
 /**
@@ -224,12 +290,21 @@ fun PartidaYugiohLuna.executarFusao(
     cemiterio.add(poli)
 
     val nomesMateriais = mutableListOf<String>()
+    val txtSaida = mutableListOf<String>()
     for (idMat in receita.idsMateriaisExigidos) {
         val emCampo = campo.firstOrNull { !it.ehMensagemEspiritualMonstro && it.cartaBase.id == idMat }
         if (emCampo != null) {
             campo.remove(emCampo)
+            val donoOrig = emCampo.donoOriginalEhJogador ?: paraJogador
+            descartarMateriasXyzParaCemiterio(emCampo, donoEhJogador = donoOrig)
             limparEquipamentoNecrofearVinculado(emCampo)
-            cemiterio.add(emCampo.cartaBase)
+            (if (donoOrig) cemiterioJogador else cemiterioOponente).add(emCampo.cartaBase)
+            val s = acionarEfeitoSanganSeAplicavel(emCampo.cartaBase, donoEhJogador = donoOrig)
+            if (s.isNotBlank()) txtSaida.add(s)
+            val pb = acionarEfeitoPedraBrancaSeAplicavel(emCampo.cartaBase, donoEhJogador = donoOrig)
+            if (pb.isNotBlank()) txtSaida.add(pb)
+            val az = dispararSaidaDeCampoAbsoluteZero(emCampo, controladorEhJogador = paraJogador)
+            if (az.isNotBlank()) txtSaida.add(az)
             nomesMateriais.add(emCampo.cartaBase.nome)
         } else {
             val naMao = mao.first { it.id == idMat }
@@ -242,8 +317,16 @@ fun PartidaYugiohLuna.executarFusao(
         val emCampo = campo.firstOrNull { !it.ehMensagemEspiritualMonstro && it.cartaBase.tipoMonstro == tipoMat }
         if (emCampo != null) {
             campo.remove(emCampo)
+            val donoOrig = emCampo.donoOriginalEhJogador ?: paraJogador
+            descartarMateriasXyzParaCemiterio(emCampo, donoEhJogador = donoOrig)
             limparEquipamentoNecrofearVinculado(emCampo)
-            cemiterio.add(emCampo.cartaBase)
+            (if (donoOrig) cemiterioJogador else cemiterioOponente).add(emCampo.cartaBase)
+            val s = acionarEfeitoSanganSeAplicavel(emCampo.cartaBase, donoEhJogador = donoOrig)
+            if (s.isNotBlank()) txtSaida.add(s)
+            val pb = acionarEfeitoPedraBrancaSeAplicavel(emCampo.cartaBase, donoEhJogador = donoOrig)
+            if (pb.isNotBlank()) txtSaida.add(pb)
+            val az = dispararSaidaDeCampoAbsoluteZero(emCampo, controladorEhJogador = paraJogador)
+            if (az.isNotBlank()) txtSaida.add(az)
             nomesMateriais.add(emCampo.cartaBase.nome)
         } else {
             val naMao = mao.first { it.tipo == TipoCartaYugioh.MONSTRO && it.tipoMonstro == tipoMat }
@@ -255,7 +338,6 @@ fun PartidaYugiohLuna.executarFusao(
 
     val cartaFusao = extra.first { it.id == receita.idMonstroFusao }
     extra.remove(cartaFusao)
-    invocadosCorretamente.add(cartaFusao.id)
 
     val monstroFusao = MonstroEmCampoYugioh(
         cartaBase = cartaFusao,
@@ -270,13 +352,21 @@ fun PartidaYugiohLuna.executarFusao(
     campo.add(monstroFusao)
     ajustarSelecaoMao(paraJogador)
     recalcularEfeitosContinuos()
-    val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(monstroFusao, paraJogador)
+    val txtResp = verificarArmadilhasRespostaInvocacao(monstroFusao, paraJogador)
+    val anulada = txtResp.contains("foi anulada")
+    if (!anulada) {
+        invocadosCorretamente.add(cartaFusao.id)
+    }
+    val txtEntrada = if (!anulada) aplicarEfeitosEntradaFusao(monstroFusao, paraJogador) else ""
+    val txtSlifer = if (campo.contains(monstroFusao)) verificarEfeitoSliferOponenteNaInvocacao(monstroFusao, paraJogador) else ""
+    verificarFimDeDuelo()
 
     val posTxt = if (emAtaque) "Ataque (${monstroFusao.atkAtual} ATK)" else "Defesa face para cima (${monstroFusao.defAtual} DEF)"
     return ResultadoAcaoYugioh(
         sucesso = true,
-        mensagem = "Invocação-Fusão do Deck Adicional! Fundiu ${nomesMateriais.joinToString(" + ")} e invocou ${cartaFusao.nome} em $posTxt!$txtSlifer",
-        somAplausos = true,
-        somPositivo = true
+        mensagem = "Invocação-Fusão do Deck Adicional! Fundiu ${nomesMateriais.joinToString(" + ")} e invocou ${cartaFusao.nome} em $posTxt!$txtResp$txtEntrada${txtSaida.joinToString("")}$txtSlifer",
+        somAplausos = txtResp.isBlank(),
+        somPositivo = txtResp.isBlank(),
+        somNegativo = txtResp.isNotBlank()
     )
 }

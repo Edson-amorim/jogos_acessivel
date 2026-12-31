@@ -326,15 +326,16 @@ internal fun SecaoArenaDueloYugioh(
     p.maoJogador.forEachIndexed { idx, carta ->
         val sel = idx == idxSeguro
         val tributosExigidos = carta.tributosNecessarios
-        val monstrosEmCampo = p.monstrosJogador.size
+        val monstrosEmCampo = p.monstrosJogador.count { !it.ehMensagemEspiritualMonstro }
+        val monstrosRivalReais = p.monstrosOponente.count { !it.ehMensagemEspiritualMonstro }
         val demoniosNoCem = p.cemiterioJogador.count { it.tipo == TipoCartaYugioh.MONSTRO && it.tipoMonstro == TipoMonstroYugioh.DEMONIO }
         val statusTributoTxt = when {
             carta.ehMensagemEspiritual -> " [Carta real do Tabuleiro do Destino: entra automaticamente pelo Tabuleiro]"
             carta.tipo != TipoCartaYugioh.MONSTRO -> ""
-            carta.ehRitual -> " [Monstro de Ritual: ative Ritual do Lustro Negro na mão]"
+            carta.ehRitual -> " [Monstro de Ritual: ative sua Magia de Ritual na mão]"
             carta.codigoEfeito == "NECROFEAR" -> if (demoniosNoCem >= 3) " [Invocação-Especial pronta: $demoniosNoCem/3 Demônios no Cemitério]" else " [Exige banir 3 Demônios do Cemitério: $demoniosNoCem/3]"
             carta.codigoEfeito == "IRMAS_HARPIA" -> " [Só entra com Egoísta Elegante e Dama Harpia em campo]"
-            carta.codigoEfeito == "LAVA_GOLEM" -> if (p.monstrosOponente.size >= 2) " [Pronto: tributa 2 do oponente]" else " [Exige 2 monstros do oponente: ${p.monstrosOponente.size}/2]"
+            carta.codigoEfeito == "LAVA_GOLEM" -> if (monstrosRivalReais >= 2) " [Pronto: tributa 2 do oponente]" else " [Exige 2 monstros do oponente: $monstrosRivalReais/2]"
             carta.ehToon -> if (p.temMundoToonAtivo(true) && (tributosExigidos == 0 || monstrosEmCampo >= tributosExigidos)) " [Invocação-Especial Toon pronta]" else " [Exige Mundo Toon ativo${if (tributosExigidos > 0) " e $tributosExigidos tributo(s)" else ""}]"
             tributosExigidos > 0 && monstrosEmCampo >= tributosExigidos -> " [Tributo pronto: $monstrosEmCampo/$tributosExigidos]"
             tributosExigidos > 0 -> " [Exige $tributosExigidos Tributos - Campo tem $monstrosEmCampo]"
@@ -435,8 +436,23 @@ internal fun SecaoArenaDueloYugioh(
 
         when (cartaSelecionada.tipo) {
             TipoCartaYugioh.MONSTRO -> {
+                if (cartaSelecionada.ehPendulo && p.zonasMagiaArmadilhaJogador.count { it.ehEscalaPendulo } < 2 && p.zonasMagiaArmadilhaJogador.size < PartidaYugiohLuna.MAX_ZONAS_MAGIA_ARMADILHA) {
+                    Button(
+                        onClick = { estado.ativarEscalaPenduloJogador(audioVoz) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Ativar ${cartaSelecionada.nome} como Escala Pêndulo ${cartaSelecionada.escalaPendulo} na Zona de Magia"
+                                role = Role.Button
+                            }
+                    ) {
+                        Text("ATIVAR ESCALA PÊNDULO ${cartaSelecionada.escalaPendulo}: ${cartaSelecionada.nome}", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                    }
+                }
                 if (cartaSelecionada.codigoEfeito == "LAVA_GOLEM") {
-                    val podeGolem = p.monstrosOponente.size >= 2 && !p.invocacaoNormalUsadaNoTurno && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL
+                    val podeGolem = p.monstrosOponente.count { !it.ehMensagemEspiritualMonstro } >= 2 && !p.invocacaoNormalUsadaNoTurno && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL
                     Button(
                         onClick = { estado.invocarEspecialCartaSelecionada(emAtaque = true, audioVoz = audioVoz) },
                         enabled = podeGolem,
@@ -457,7 +473,7 @@ internal fun SecaoArenaDueloYugioh(
                     }
                 } else if (cartaSelecionada.codigoEfeito == "NECROFEAR") {
                     val demoniosCem = p.cemiterioJogador.count { it.tipo == TipoCartaYugioh.MONSTRO && it.tipoMonstro == TipoMonstroYugioh.DEMONIO }
-                    val podeNecro = demoniosCem >= 3 && p.monstrosJogador.size < PartidaYugiohLuna.MAX_ZONAS_MONSTRO && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL
+                    val podeNecro = demoniosCem >= 3 && p.monstrosJogador.size < p.limiteZonasMonstro(true) && p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -549,9 +565,10 @@ internal fun SecaoArenaDueloYugioh(
 
                     val tribs = cartaSelecionada.tributosNecessarios
                     if (tribs > 0) {
-                        val temMonstrosSuficientes = p.monstrosJogador.size >= tribs
+                        val tributaveisCampoJog = p.monstrosJogador.filter { !it.ehMensagemEspiritualMonstro }
+                        val temMonstrosSuficientes = tributaveisCampoJog.size >= tribs
                         if (temMonstrosSuficientes) {
-                            val sacrificadosNomes = p.monstrosJogador.sortedBy { it.atkAtual }.take(tribs).joinToString(" e ") { it.cartaBase.nome }
+                            val sacrificadosNomes = tributaveisCampoJog.sortedBy { it.atkAtual }.take(tribs).joinToString(" e ") { it.cartaBase.nome }
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF451A03)),
                                 shape = RoundedCornerShape(12.dp),
@@ -667,7 +684,7 @@ internal fun SecaoArenaDueloYugioh(
                 }
             }
             TipoCartaYugioh.MAGIA -> {
-                val ehRemocaoBackrow = cartaSelecionada.codigoEfeito in setOf("MAGIA_MST", "MAGIA_REMOVER_ARMADILHA", "MAGIA_DESFAZER_MAGIA")
+                val ehRemocaoBackrow = cartaSelecionada.codigoEfeito in setOf("MAGIA_MST", "MAGIA_REMOVER_ARMADILHA", "MAGIA_DESFAZER_MAGIA", "MAGIA_CICLONE_COSMICO")
                 val alvosBackrowOp = p.obterAlvosBackrowDescritivos(doJogador = false, visivelParaJogador = false)
                 val alvoBackrowAtual = if (alvosBackrowOp.isNotEmpty()) {
                     alvosBackrowOp[p.indiceAlvoBackrowSelecionado.coerceIn(0, alvosBackrowOp.lastIndex)]
@@ -780,6 +797,104 @@ internal fun SecaoArenaDueloYugioh(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // 3.6. Invocações Sincro, Xyz, Link, Pêndulo e Efeitos Xyz disponíveis
+    val naFasePrincipalExtra = p.faseAtual == FaseTurnoYugioh.FASE_PRINCIPAL && p.vezDoJogador
+    if (naFasePrincipalExtra) {
+        val faixaPendulo = p.obterFaixaEscalaPendulo(paraJogador = true)
+        if (faixaPendulo != null && !p.usouInvocacaoPenduloNoTurno) {
+            Button(
+                onClick = { estado.executarInvocacaoPenduloJogador(audioVoz) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D9488), contentColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Realizar Invocação-Pêndulo de monstros da mão de Nível ${faixaPendulo.first} até ${faixaPendulo.second}"
+                        role = Role.Button
+                    }
+            ) {
+                Text("INVOCAÇÃO-PÊNDULO (NÍVEIS ${faixaPendulo.first} A ${faixaPendulo.second})", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+
+        val sincrosDisp = p.obterSincrosPossiveis(paraJogador = true)
+        sincrosDisp.forEach { sincro ->
+            Button(
+                onClick = { estado.executarSincroJogador(sincro, audioVoz) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155), contentColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .border(2.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Invocação-Sincro disponível: invocar ${sincro.nome}, Nível ${sincro.nivel}, ${sincro.atk} de Ataque"
+                        role = Role.Button
+                    }
+            ) {
+                Text("INVOCAÇÃO-SINCRO: ${sincro.nome} (${sincro.atk} ATK)", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+
+        val xyzDisp = p.obterXyzPossiveis(paraJogador = true)
+        xyzDisp.forEach { xyz ->
+            Button(
+                onClick = { estado.executarXyzJogador(xyz, audioVoz) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E1B4B), contentColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .border(2.dp, Color(0xFFFACC15), RoundedCornerShape(12.dp))
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Invocação-Xyz disponível: invocar ${xyz.nome}, Classe ${xyz.classeXyz}, ${xyz.atk} de Ataque"
+                        role = Role.Button
+                    }
+            ) {
+                Text("INVOCAÇÃO-XYZ: ${xyz.nome} (CLASSE ${xyz.classeXyz})", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+
+        val linksDisp = p.obterLinksPossiveis(paraJogador = true)
+        linksDisp.forEach { link ->
+            Button(
+                onClick = { estado.executarLinkJogador(link, audioVoz) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E3A8A), contentColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .border(2.dp, Color(0xFF38BDF8), RoundedCornerShape(12.dp))
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Invocação-Link disponível: invocar ${link.nome}, Link-${link.valorLink}, ${link.atk} de Ataque"
+                        role = Role.Button
+                    }
+            ) {
+                Text("INVOCAÇÃO-LINK: ${link.nome} (LINK-${link.valorLink})", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+
+        val xyzComEfeito = p.monstrosJogador.firstOrNull {
+            !it.oculto && it.cartaBase.ehXyz && it.materiasXyz > 0 && !it.usouEfeitoNesteTurno &&
+                it.cartaBase.codigoEfeito in setOf(
+                    "XYZ_REBELLION", "XYZ_LEVIATHAN", "XYZ_101",
+                    "XYZ_ZEUS", "XYZ_CYBER_NOVA", "XYZ_GUSTAV_MAX", "XYZ_CASTEL"
+                )
+        }
+        if (xyzComEfeito != null) {
+            Button(
+                onClick = { estado.usarEfeitoXyzJogador(audioVoz) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4C1D95), contentColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Ativar efeito Xyz de ${xyzComEfeito.cartaBase.nome}, desassociando 1 matéria Xyz (${xyzComEfeito.materiasXyz} restante)"
+                        role = Role.Button
+                    }
+            ) {
+                Text("EFEITO XYZ: ${xyzComEfeito.cartaBase.nome} (${xyzComEfeito.materiasXyz} MATÉRIA)", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
             }
         }
     }
@@ -911,6 +1026,44 @@ internal fun SecaoArenaDueloYugioh(
         }
     }
 
+    val monstroUniao = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "UNIAO_MECH" }
+    if (monstroUniao != null && p.monstrosJogador.any { it !== monstroUniao && !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.MAQUINA }) {
+        val podeUsar = naFasePrincipal && !monstroUniao.usouEfeitoNesteTurno
+        Button(
+            onClick = { estado.usarEfeitoUniaoMechJogador(audioVoz) },
+            enabled = podeUsar,
+            colors = ButtonDefaults.buttonColors(containerColor = if (podeUsar) Color(0xFF0F766E) else Color(0xFF475569), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ativar efeito União de Plataforma de Suporte Mecânico Pesado: conceder mais 500 de Ataque e 500 de Defesa permanentes a 1 monstro Máquina seu"
+                    role = Role.Button
+                }
+        ) {
+            Text("EFEITO UNIÃO (+500 ATK / +500 DEF EM MÁQUINA)", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+
+    val monstroCiberso = p.monstrosJogador.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "MAGO_CIBERSO" }
+    if (monstroCiberso != null && p.monstrosOponente.any { !it.oculto && it.emAtaque && !it.cartaBase.ehLink && p.podeSerAlvoDeEfeito(it) }) {
+        val podeUsar = naFasePrincipal && !monstroCiberso.usouEfeitoNesteTurno
+        Button(
+            onClick = { estado.usarEfeitoMagoCibersoJogador(audioVoz) },
+            enabled = podeUsar,
+            colors = ButtonDefaults.buttonColors(containerColor = if (podeUsar) Color(0xFF1D4ED8) else Color(0xFF475569), contentColor = Color.White),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Ativar efeito de Mago Ciberso: mudar 1 monstro em Posição de Ataque do oponente para Defesa"
+                    role = Role.Button
+                }
+        ) {
+            Text("EFEITO MAGO CIBERSO (VIRAR ALVO PARA DEFESA)", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+
     // Ativação manual oficial de Vírus Esmagador de Cartas (tributando 1 monstro Trevas com <= 1000 ATK)
     val temVirusPronto = p.zonasMagiaArmadilhaJogador.any { it.oculta && it.carta.codigoEfeito == "ARM_VIRUS_KAIBA" && it.turnoColocada < p.turnoNumero }
     val temTributoVirus = p.monstrosJogador.any { !it.ehMensagemEspiritualMonstro && it.cartaBase.ehTrevas && it.atkAtual <= 1000 }
@@ -1004,11 +1157,12 @@ internal fun SecaoArenaDueloYugioh(
         modifier = Modifier.semantics { heading() }
     )
 
-    val atacantesDisponiveis = p.monstrosJogador.filter { it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
+    val atacantesDisponiveis = p.monstrosJogador.filter { !it.ehMensagemEspiritualMonstro && it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
+    val alvosOponenteAtacaveis = p.monstrosOponente.filter { !it.ehMensagemEspiritualMonstro }
     val proximoAtacante = p.obterProximoMonstroAtacanteJogador()
     val alvoSelecionado = p.obterAlvoAtaqueOponenteAtual()
 
-    if (atacantesDisponiveis.size > 1 || p.monstrosOponente.size > 1) {
+    if (atacantesDisponiveis.size > 1 || alvosOponenteAtacaveis.size > 1) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1028,7 +1182,7 @@ internal fun SecaoArenaDueloYugioh(
                     Text("Trocar Atacante", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
-            if (p.monstrosOponente.size > 1) {
+            if (alvosOponenteAtacaveis.size > 1) {
                 Button(
                     onClick = { estado.alternarAlvoAtaqueOponente(audioVoz) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6D28D9), contentColor = Color.White),
@@ -1040,7 +1194,7 @@ internal fun SecaoArenaDueloYugioh(
                             role = Role.Button
                         }
                 ) {
-                    Text("Trocar Alvo (${p.indiceAlvoAtaqueSelecionado.coerceIn(0, p.monstrosOponente.lastIndex) + 1}/${p.monstrosOponente.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
+                    Text("Trocar Alvo (${p.indiceAlvoAtaqueSelecionado.coerceIn(0, alvosOponenteAtacaveis.lastIndex) + 1}/${alvosOponenteAtacaveis.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }

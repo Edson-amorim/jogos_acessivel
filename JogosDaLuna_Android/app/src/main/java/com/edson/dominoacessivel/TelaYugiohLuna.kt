@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,8 +120,9 @@ fun TelaYugiohLuna(
                 aoAbrirTelaNome = aoAbrirTelaNome,
                 aoVoltarParaJogosDaLuna = aoVoltarParaJogosDaLuna
             )
-            SubTelaYugioh.PERSONALIZAR_CARTAS -> SecaoPersonalizarDeckYugioh(
+            SubTelaYugioh.PERSONALIZAR_CARTAS -> SecaoMontadorBaralhoYugioh(
                 estado = estado,
+                nomeJogador = nomeJogador,
                 audioVoz = audioVoz
             )
             SubTelaYugioh.BLUETOOTH_SALA -> SecaoBluetoothYugioh(
@@ -167,9 +167,11 @@ private fun SecaoEscolhaDeckYugioh(
     aoAbrirTelaNome: () -> Unit,
     aoVoltarParaJogosDaLuna: () -> Unit
 ) {
+    estado.garantirBaralhoProprioCarregado(nomeJogador)
     val decks = CatalogoYugiohLuna.decksPredefinidos
-    val deckAtual = decks[estado.indiceDeckJogador]
     val oponenteAtual = decks[estado.indiceDeckOponente]
+    val nomeDeckAtivo = estado.obterNomeDeckAtualJogador(nomeJogador)
+    val baralhoProprioPronto = estado.construtorBaralhoProprio.estaProntoParaDuelar()
 
     Button(
         onClick = aoAbrirTelaNome,
@@ -195,7 +197,7 @@ private fun SecaoEscolhaDeckYugioh(
     )
 
     decks.forEachIndexed { idx, deck ->
-        val selecionado = idx == estado.indiceDeckJogador
+        val selecionado = !estado.usandoBaralhoProprio && idx == estado.indiceDeckJogador
         val corBotao = if (selecionado) Color(0xFF1D4ED8) else Color(0xFF1E293B)
         val prefixo = if (selecionado) "✅ [SELECIONADO] " else ""
         Button(
@@ -237,6 +239,85 @@ private fun SecaoEscolhaDeckYugioh(
         }
     }
 
+    // Deck 12 dentro da lista de decks: Montar e Usar Meu Baralho Próprio
+    val selProprio = estado.usandoBaralhoProprio && baralhoProprioPronto
+    val corDeck12 = if (selProprio) Color(0xFF1D4ED8) else Color(0xFF0C4A6E)
+    val tituloDeck12 = if (baralhoProprioPronto) {
+        "${if (selProprio) "[SELECIONADO] " else ""}Deck 12: Montar / Usar Meu Baralho Próprio (${estado.construtorBaralhoProprio.cartasDeckPrincipal.size} Principal + ${estado.construtorBaralhoProprio.cartasDeckAdicional.size} Adicional)"
+    } else {
+        "Deck 12: Montar Meu Baralho Próprio (Com Filtro de Tipos — ${CatalogoYugiohLuna.todasAsCartas.size} cartas)"
+    }
+    val descDeck12 = if (baralhoProprioPronto) {
+        "Seu baralho personalizado salvo com ${estado.construtorBaralhoProprio.cartasDeckPrincipal.size} cartas. Toque para selecionar e use o botão abaixo para editar ou trocar cartas com filtro por tipo."
+    } else {
+        "Crie seu próprio baralho do zero escolhendo entre todas as ${CatalogoYugiohLuna.todasAsCartas.size} cartas oficiais de Yu-Gi-Oh! usando filtro por tipo de carta."
+    }
+    Button(
+        onClick = {
+            if (baralhoProprioPronto && !selProprio) {
+                estado.selecionarBaralhoProprio(nomeJogador, audioVoz)
+            } else {
+                estado.abrirMontadorBaralhoProprio(nomeJogador, audioVoz, iniciarDoZero = false)
+            }
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = corDeck12, contentColor = Color.White),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = if (selProprio) 2.5.dp else 2.dp,
+                color = if (selProprio) Color(0xFFFFD54F) else Color(0xFF38BDF8),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${if (selProprio) "Selecionado: " else ""}Deck 12: Montar Meu Baralho Próprio. $descDeck12"
+                stateDescription = if (selProprio) "Deck selecionado. Toque novamente para abrir o montador de baralho." else if (baralhoProprioPronto) "Toque duas vezes para selecionar seu baralho próprio" else "Toque duas vezes para abrir o montador de baralho com filtro por tipo"
+                role = Role.Button
+            }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .clearAndSetSemantics {},
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = tituloDeck12,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (selProprio) Color(0xFFFFD54F) else Color(0xFFE0F2FE)
+            )
+            Text(
+                text = descDeck12,
+                fontSize = 13.sp,
+                color = Color(0xFFCBD5E1)
+            )
+        }
+    }
+
+    if (baralhoProprioPronto) {
+        Button(
+            onClick = { estado.abrirMontadorBaralhoProprio(nomeJogador, audioVoz, iniciarDoZero = false) },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Editar cartas do Deck 12 (Meu Baralho Próprio) usando o filtro por tipo de carta entre todas as ${CatalogoYugiohLuna.todasAsCartas.size} cartas oficiais."
+                    role = Role.Button
+                }
+        ) {
+            Text(
+                text = "Editar Cartas do Deck 12 (Montador com Filtro)",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
+    }
+
     // Botão para escolher o Oponente
     Button(
         onClick = { estado.alternarOponente(audioVoz) },
@@ -258,29 +339,22 @@ private fun SecaoEscolhaDeckYugioh(
         )
     }
 
-    // Botão para Personalizar Cartas Individuais do Deck
+    // Botão para Personalizar Cartas Individuais do Deck Atual
     Button(
-        onClick = {
-            estado.subTela = SubTelaYugioh.PERSONALIZAR_CARTAS
-            val totalCatalogo = CatalogoYugiohLuna.cartasDeckPrincipalCatalogo.size
-            val totalFusoes = CatalogoYugiohLuna.cartasExtraDeckPadrao.size
-            val msg = "Personalizador de Cartas do ${deckAtual.nomeDeck}. Seu Deck Principal tem ${estado.idsCartasDeckPersonalizado.size} cartas (mínimo 20, máximo 30). São $totalCatalogo cartas disponíveis para o Deck Principal; os $totalFusoes Monstros de Fusão ficam automaticamente no Deck Adicional."
-            estado.ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-        },
+        onClick = { estado.abrirPersonalizadorDeckAtual(audioVoz) },
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1), contentColor = Color.White),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Personalizar Cartas do Deck (${estado.idsCartasDeckPersonalizado.size} cartas). Adicione ou remova monstros, magias e armadilhas."
+                contentDescription = "Personalizar Cartas do Baralho Atual ($nomeDeckAtivo, ${estado.idsCartasDeckPersonalizado.size} cartas no Deck Principal e ${estado.idsCartasExtraDeckPersonalizado.size} no Deck Adicional). Com filtro completo de tipos de cartas."
                 role = Role.Button
             }
     ) {
         Text(
-            text = "🃏 Personalizar Cartas do Deck (${estado.idsCartasDeckPersonalizado.size} cartas)",
-            fontSize = 16.sp,
+            text = "Personalizar Baralho Atual (${estado.idsCartasDeckPersonalizado.size} + ${estado.idsCartasExtraDeckPersonalizado.size} cartas)",
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.clearAndSetSemantics {}
         )
@@ -342,7 +416,7 @@ private fun SecaoEscolhaDeckYugioh(
             .height(58.dp)
             .border(1.5.dp, Color(0xFF86EFAC), RoundedCornerShape(14.dp))
             .semantics(mergeDescendants = true) {
-                contentDescription = "Iniciar Duelo Rápido Avulso como $nomeJogador usando ${deckAtual.nomeDeck} contra ${oponenteAtual.personagem}."
+                contentDescription = "Iniciar Duelo Rápido Avulso como $nomeJogador usando $nomeDeckAtivo contra ${oponenteAtual.personagem}."
                 role = Role.Button
             }
     ) {
@@ -391,108 +465,6 @@ private fun SecaoEscolhaDeckYugioh(
             }
     ) {
         Text("Voltar aos Jogos da Luna", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun SecaoPersonalizarDeckYugioh(
-    estado: EstadoYugiohLuna,
-    audioVoz: GerenciadorAudioVoz
-) {
-    Text(
-        text = "PERSONALIZAR DECK PRINCIPAL (${estado.idsCartasDeckPersonalizado.size} de ${PartidaYugiohLuna.MIN_CARTAS_DECK} a ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas)",
-        color = Color(0xFFFFD54F),
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.semantics { heading() }
-    )
-    Text(
-        text = "Regras oficiais Speed Duel: Deck Principal de 20 a 30 cartas, máximo 3 cópias (1 cópia para cada peça do Exodia e Espanador de Penas da Harpia). Os ${CatalogoYugiohLuna.cartasExtraDeckPadrao.size} Monstros de Fusão ficam automaticamente no Deck Adicional.",
-        color = Color(0xFFCBD5E1),
-        fontSize = 13.sp
-    )
-
-    Button(
-        onClick = {
-            estado.subTela = SubTelaYugioh.ESCOLHA_DECK
-            val msg = "Deck salvo com ${estado.idsCartasDeckPersonalizado.size} cartas no Deck Principal. Pronto para iniciar o duelo!"
-            estado.ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-        },
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D), contentColor = Color.White),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Concluir personalização e voltar para iniciar o duelo"
-                role = Role.Button
-            }
-    ) {
-        Text("Concluir e Voltar para Iniciar Duelo", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
-    }
-
-    CatalogoYugiohLuna.cartasDeckPrincipalCatalogo.forEach { carta ->
-        val copias = estado.contarCopiasNoDeck(carta.id)
-        val limite = carta.limiteCopiasNoDeck
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    width = if (copias > 0) 1.5.dp else 1.dp,
-                    color = if (copias > 0) Color(0xFFFFD54F) else Color(0xFF334155),
-                    shape = RoundedCornerShape(12.dp)
-                )
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "${carta.resumoCurto()} — No Deck: $copias de $limite cópia(s)",
-                    color = if (copias > 0) Color(0xFFFFD54F) else Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = carta.descricao,
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 14.sp
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { estado.adicionarCartaAoDeck(carta, audioVoz) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Adicionar 1 cópia de ${carta.nome}. Atualmente $copias de $limite permitida(s). ${carta.falarCompleta()}"
-                                role = Role.Button
-                            }
-                    ) {
-                        Text("+1 no Deck", fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
-                    }
-                    Button(
-                        onClick = { estado.removerCartaDoDeck(carta, audioVoz) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF991B1B)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Remover 1 cópia de ${carta.nome}. Atualmente $copias no Deck."
-                                role = Role.Button
-                            }
-                    ) {
-                        Text("-1 do Deck", fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics {})
-                    }
-                }
-            }
-        }
     }
 }
 

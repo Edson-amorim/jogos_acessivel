@@ -32,7 +32,7 @@ object MotorIaYugioh {
         fun adicionarSeValido(id: Int) {
             if (deck.size >= 20) return
             val c = CatalogoYugiohLuna.todasAsCartas.firstOrNull { it.id == id } ?: return
-            if (c.ehFusao || c.ehMensagemEspiritual) return
+            if (c.pertenceAoDeckAdicional || c.ehMensagemEspiritual) return
             if (deck.count { it.id == id } < c.limiteCopiasNoDeck) {
                 deck.add(c)
             }
@@ -278,7 +278,7 @@ object MotorIaYugioh {
             .filter { !it.ehMensagemEspiritualMonstro }
             .maxOfOrNull { it.atkAtual + if (it.cartaBase.codigoEfeito == "DIABOUND") 600 else 0 } ?: 0
         val maoSemTribAtk = p.maoOponente
-            .filter { it.tipo == TipoCartaYugioh.MONSTRO && !it.ehFusao && !it.ehRitual && !it.ehToon && it.tributosNecessarios == 0 && it.codigoEfeito !in setOf("LAVA_GOLEM", "NECROFEAR", "IRMAS_HARPIA") }
+            .filter { it.tipo == TipoCartaYugioh.MONSTRO && !it.pertenceAoDeckAdicional && !it.ehRitual && !it.ehToon && it.tributosNecessarios == 0 && it.codigoEfeito !in setOf("LAVA_GOLEM", "NECROFEAR", "IRMAS_HARPIA") }
             .maxOfOrNull { it.atk } ?: 0
         return maxOf(campoAtk, maoSemTribAtk)
     }
@@ -426,7 +426,7 @@ object MotorIaYugioh {
         val idxDupla = p.maoOponente.indexOfFirst { it.codigoEfeito == "MAGIA_INVOCACAO_DUPLA" }
         if (idxDupla >= 0 && p.limiteInvocacoesNormaisNoTurno < 2) {
             val invocaveisMao = p.maoOponente.count {
-                it.tipo == TipoCartaYugioh.MONSTRO && !it.ehFusao && !it.ehRitual && !it.ehToon &&
+                it.tipo == TipoCartaYugioh.MONSTRO && !it.pertenceAoDeckAdicional && !it.ehRitual && !it.ehToon &&
                     it.codigoEfeito !in setOf("NECROFEAR", "LAVA_GOLEM", "IRMAS_HARPIA") &&
                     it.tributosNecessarios <= 1
             }
@@ -442,7 +442,7 @@ object MotorIaYugioh {
             tentativas++
             val monstrosMao = p.maoOponente.withIndex().filter {
                 it.value.tipo == TipoCartaYugioh.MONSTRO &&
-                    !it.value.ehFusao &&
+                    !it.value.pertenceAoDeckAdicional &&
                     !it.value.ehRitual &&
                     !it.value.ehToon &&
                     it.value.codigoEfeito !in setOf("LAVA_GOLEM", "NECROFEAR", "IRMAS_HARPIA")
@@ -765,7 +765,7 @@ object MotorIaYugioh {
             val alvoEscolhido: MonstroEmCampoYugioh? = if (defensoresJog.isEmpty() || podeToonDireto) {
                 null
             } else {
-                val ehPerfurante = mIa.cartaBase.codigoEfeito in setOf("CYBER_END_DRAGON", "BUSTER_DESTRUIDOR_DRAGOES")
+                val ehPerfurante = mIa.cartaBase.codigoEfeito in setOf("CYBER_END_DRAGON", "BUSTER_DESTRUIDOR_DRAGOES", "CAOS_MAXIMO", "ANCIENT_GEAR_GOLEM")
                 val emAtaqueVencivel = defensoresJog
                     .filter { it.emAtaque && calcularAtkEfetivoCombateIa(p, mIa, it) > it.atkAtual }
                     .maxByOrNull { it.atkAtual }

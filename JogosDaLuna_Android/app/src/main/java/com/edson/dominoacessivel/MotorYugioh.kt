@@ -14,7 +14,8 @@ class PartidaYugiohLuna(
     val nomeDeckJogador: String,
     val nomeDeckOponente: String,
     cartasIniciaisJogador: List<CartaYugioh>,
-    cartasIniciaisOponente: List<CartaYugioh>
+    cartasIniciaisOponente: List<CartaYugioh>,
+    cartasExtraDeckJogador: List<CartaYugioh>? = null
 ) {
     companion object {
         const val LP_INICIAL = 4000
@@ -23,7 +24,8 @@ class PartidaYugiohLuna(
         const val MAX_ZONAS_MONSTRO = 3
         const val MAX_ZONAS_MAGIA_ARMADILHA = 3
         const val MIN_CARTAS_DECK = 20
-        const val MAX_CARTAS_DECK = 30
+        const val MAX_CARTAS_DECK = 60
+        const val MAX_CARTAS_EXTRA_DECK = 15
     }
 
     var lpJogador: Int by mutableIntStateOf(LP_INICIAL)
@@ -39,6 +41,7 @@ class PartidaYugiohLuna(
             invocacoesNormaisUsadasNoTurno = if (value) limiteInvocacoesNormaisNoTurno else 0
         }
     var usouLavaGolemNoTurno: Boolean by mutableStateOf(false)
+    var usouInvocacaoPenduloNoTurno: Boolean by mutableStateOf(false)
     var sanganUsadoNesteTurnoJogador: Boolean = false
     var sanganUsadoNesteTurnoOponente: Boolean = false
 
@@ -46,18 +49,22 @@ class PartidaYugiohLuna(
     var vencedorDuelo: String? by mutableStateOf(null)
     var motivoFimDuelo: String? by mutableStateOf(null)
 
-    // Filtra por segurança qualquer carta de Fusão para o Deck Adicional (Extra Deck)
+    // Filtra por segurança qualquer carta do Deck Adicional (Fusão, Sincro, Xyz, Link) para fora do Deck Principal
     val deckJogador: MutableList<CartaYugioh> = cartasIniciaisJogador
-        .filter { !it.ehFusao }
+        .filter { !it.pertenceAoDeckAdicional }
         .shuffled(Random(System.nanoTime()))
         .toMutableList()
     val deckOponente: MutableList<CartaYugioh> = cartasIniciaisOponente
-        .filter { !it.ehFusao }
+        .filter { !it.pertenceAoDeckAdicional }
         .shuffled(Random(System.nanoTime() + 7))
         .toMutableList()
 
     val extraDeckJogador: SnapshotStateList<CartaYugioh> = mutableStateListOf<CartaYugioh>().apply {
-        addAll(CatalogoYugiohLuna.cartasExtraDeckPadrao)
+        if (!cartasExtraDeckJogador.isNullOrEmpty()) {
+            addAll(cartasExtraDeckJogador.filter { it.pertenceAoDeckAdicional })
+        } else {
+            addAll(CatalogoYugiohLuna.cartasExtraDeckPadrao)
+        }
     }
     val extraDeckOponente: SnapshotStateList<CartaYugioh> = mutableStateListOf<CartaYugioh>().apply {
         addAll(CatalogoYugiohLuna.cartasExtraDeckPadrao)
@@ -125,7 +132,9 @@ class PartidaYugiohLuna(
 
     fun temMundoToonAtivo(doJogador: Boolean): Boolean {
         val zonas = if (doJogador) zonasMagiaArmadilhaJogador else zonasMagiaArmadilhaOponente
-        return zonas.any { !it.oculta && it.carta.codigoEfeito == "MAGIA_MUNDO_TOON" }
+        val campoMag = if (doJogador) magiaCampoJogador else magiaCampoOponente
+        return zonas.any { !it.oculta && it.carta.codigoEfeito == "MAGIA_MUNDO_TOON" } ||
+            campoMag?.codigoEfeito == "MAGIA_REINO_TOON"
     }
 
     fun temSenhorDosDragoesEmCampo(): Boolean {
@@ -141,11 +150,76 @@ class PartidaYugiohLuna(
 
     fun podeSerAlvoDeEfeito(monstro: MonstroEmCampoYugioh): Boolean {
         if (monstro.ehMensagemEspiritualMonstro) return false
-        if (!monstro.oculto && monstro.cartaBase.codigoEfeito == "DEUS_OBELISCO") return false
-        if (!monstro.oculto && monstro.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO && temSenhorDosDragoesEmCampo()) {
+        val drenado = temDrenarHabilidadesAtivo()
+        if (!drenado && !monstro.oculto && monstro.cartaBase.codigoEfeito in setOf("DEUS_OBELISCO", "CAOS_MAXIMO", "EXODIA_INCARNADO", "LINK_BORRELOAD", "RED_EYES_DRAGOON", "RA_ESFERA", "TYRANT_DRAGON")) return false
+        if (!drenado && !monstro.oculto && monstro.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO && temSenhorDosDragoesEmCampo()) {
             return false
         }
         return true
+    }
+
+    fun temDrenarHabilidadesAtivo(): Boolean {
+        if (temJinzoEmCampo()) return false
+        return zonasMagiaArmadilhaJogador.any { !it.oculta && it.carta.codigoEfeito == "ARM_SKILL_DRAIN" } ||
+            zonasMagiaArmadilhaOponente.any { !it.oculta && it.carta.codigoEfeito == "ARM_SKILL_DRAIN" }
+    }
+
+    fun obterMotivoBloqueioArmadilhas(): String {
+        val temJinzoMonstro = monstrosJogador.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" } ||
+            monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" }
+        return if (temJinzoMonstro) "Efeito contínuo de Jinzo" else "Efeito contínuo de Decreto Real"
+    }
+
+    internal fun acionarEfeitoPedraBrancaSeAplicavel(carta: CartaYugioh, donoEhJogador: Boolean): String {
+        if (carta.codigoEfeito != "PEDRA_BRANCA_LENDA") return ""
+        val deck = if (donoEhJogador) deckJogador else deckOponente
+        val mao = if (donoEhJogador) maoJogador else maoOponente
+        val nomeDono = if (donoEhJogador) nomeJogador else nomeOponente
+        val dragaoBranco = deck.firstOrNull { it.id == 13 } ?: return ""
+        deck.remove(dragaoBranco)
+        deck.shuffle(Random(System.nanoTime()))
+        mao.add(dragaoBranco)
+        return if (donoEhJogador) {
+            " Efeito de A Pedra Branca da Lenda: adicionou Dragão Branco de Olhos Azuis do Deck à sua mão!"
+        } else {
+            " Efeito de A Pedra Branca da Lenda: $nomeDono adicionou Dragão Branco de Olhos Azuis do Deck à mão!"
+        }
+    }
+
+    internal fun descartarMateriasXyzParaCemiterio(monstro: MonstroEmCampoYugioh, donoEhJogador: Boolean) {
+        if (monstro.cartasMateriasXyz.isEmpty()) {
+            monstro.materiasXyz = 0
+            return
+        }
+        val cemDono = if (donoEhJogador) cemiterioJogador else cemiterioOponente
+        // Regra oficial Konami: matérias Xyz enviadas ao Cemitério não contam como enviadas "do campo"
+        cemDono.addAll(monstro.cartasMateriasXyz)
+        monstro.cartasMateriasXyz.clear()
+        monstro.materiasXyz = 0
+    }
+
+    internal fun tentarProtegerComStardust(donoProtegidoEhJogador: Boolean, descricaoEfeito: String): String? {
+        if (temDrenarHabilidadesAtivo()) return null
+        val campoDono = if (donoProtegidoEhJogador) monstrosJogador else monstrosOponente
+        val tempBan = if (donoProtegidoEhJogador) monstrosBanidosTemporariosJogador else monstrosBanidosTemporariosOponente
+        val stardust = campoDono.firstOrNull { !it.oculto && it.cartaBase.codigoEfeito == "SINCRO_STARDUST" } ?: return null
+        val nomeDono = if (donoProtegidoEhJogador) nomeJogador else nomeOponente
+        campoDono.remove(stardust)
+        limparEquipamentoNecrofearVinculado(stardust)
+        tempBan.add(stardust)
+        recalcularEfeitosContinuos()
+        return "Efeito de Dragão Poeira Estelar de $nomeDono! Ele se sacrificou para anular $descricaoEfeito e retornar na próxima Fase de Espera!"
+    }
+
+    internal fun dispararSaidaDeCampoAbsoluteZero(monstro: MonstroEmCampoYugioh, controladorEhJogador: Boolean): String {
+        if (monstro.cartaBase.codigoEfeito != "HERO_ABSOLUTE_ZERO") return ""
+        val campoRival = if (controladorEhJogador) monstrosOponente else monstrosJogador
+        val alvos = campoRival.filter { !it.ehMensagemEspiritualMonstro }.toList()
+        if (alvos.isEmpty()) return ""
+        val prot = tentarProtegerComStardust(donoProtegidoEhJogador = !controladorEhJogador, descricaoEfeito = "o efeito de Herói Elemental Zero Absoluto")
+        if (prot != null) return " $prot"
+        alvos.forEach { destruirMonstro(it, doJogador = !controladorEhJogador, destruidoPeloOponente = true) }
+        return " Efeito de Herói Elemental Zero Absoluto: ao sair do campo, destruiu todos os monstros do oponente!"
     }
 
     fun contarLetrasDestinoEmCampo(doJogador: Boolean): Int {
@@ -208,7 +282,7 @@ class PartidaYugiohLuna(
         val mao = if (donoEhJogador) maoJogador else maoOponente
         val nomeDono = if (donoEhJogador) nomeJogador else nomeOponente
 
-        val candidatos = deck.filter { it.tipo == TipoCartaYugioh.MONSTRO && !it.ehFusao && it.atk <= 1500 }
+        val candidatos = deck.filter { it.tipo == TipoCartaYugioh.MONSTRO && !it.pertenceAoDeckAdicional && it.atk <= 1500 }
         if (candidatos.isEmpty()) return ""
         // Prioriza peças do Exodia se existirem no Deck; senão o monstro com maior ATK <= 1500
         val escolhido = candidatos.firstOrNull { it.id in setOf(60, 61, 62, 63, 64) }
@@ -332,7 +406,9 @@ class PartidaYugiohLuna(
      */
     fun temJinzoEmCampo(): Boolean {
         return monstrosJogador.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" } ||
-            monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" }
+            monstrosOponente.any { !it.oculto && it.cartaBase.codigoEfeito == "JINZO" } ||
+            zonasMagiaArmadilhaJogador.any { !it.oculta && it.carta.codigoEfeito == "ARM_DECRETO_REAL" } ||
+            zonasMagiaArmadilhaOponente.any { !it.oculta && it.carta.codigoEfeito == "ARM_DECRETO_REAL" }
     }
 
     /**
@@ -343,6 +419,18 @@ class PartidaYugiohLuna(
     fun recalcularEfeitosContinuos() {
         val campoHarpiaAtivo = magiaCampoJogador?.codigoEfeito == "MAGIA_CAMPO_HARPIAS" ||
             magiaCampoOponente?.codigoEfeito == "MAGIA_CAMPO_HARPIAS"
+        val campoYamiAtivo = magiaCampoJogador?.codigoEfeito == "MAGIA_CAMPO_YAMI" ||
+            magiaCampoOponente?.codigoEfeito == "MAGIA_CAMPO_YAMI"
+        val campoMontanhaAtivo = magiaCampoJogador?.codigoEfeito == "MAGIA_CAMPO_MONTANHA" ||
+            magiaCampoOponente?.codigoEfeito == "MAGIA_CAMPO_MONTANHA"
+        val campoZumbiAtivo = magiaCampoJogador?.codigoEfeito == "MAGIA_MUNDO_ZUMBI" ||
+            magiaCampoOponente?.codigoEfeito == "MAGIA_MUNDO_ZUMBI"
+        val campoUmiAtivo = magiaCampoJogador?.codigoEfeito == "MAGIA_CAMPO_UMI" ||
+            magiaCampoOponente?.codigoEfeito == "MAGIA_CAMPO_UMI"
+        val todosInsetosCampo = monstrosJogador.count { !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.INSETO } +
+            monstrosOponente.count { !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.INSETO }
+        val todasMagiasCemiterios = cemiterioJogador.count { it.tipo == TipoCartaYugioh.MAGIA } +
+            cemiterioOponente.count { it.tipo == TipoCartaYugioh.MAGIA }
         val todosDragoesEmJogo = monstrosJogador.count { !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO } +
             monstrosOponente.count { !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO } +
             cemiterioJogador.count { it.tipoMonstro == TipoMonstroYugioh.DRAGAO } +
@@ -352,58 +440,144 @@ class PartidaYugiohLuna(
             monstrosProprios: List<MonstroEmCampoYugioh>,
             maoPropria: List<CartaYugioh>,
             monstrosRivais: List<MonstroEmCampoYugioh>,
-            cemiterioRival: List<CartaYugioh>
+            cemiterioRival: List<CartaYugioh>,
+            zonasProprias: List<CartaBackrowEmCampoYugioh>,
+            magiaCampoPropria: CartaYugioh?,
+            cemiterioProprio: List<CartaYugioh>
         ) {
             val magosNosCemiterios = (cemiterioJogador + cemiterioOponente).count { it.id == 1 }
+            val pecasExodiaCemProprio = cemiterioProprio.count { it.id in setOf(60, 61, 62, 63, 64) }
+            val heroisCemProprio = cemiterioProprio.count { it.ehHeroiElemental }
             val dragoesRivais = monstrosRivais.count { !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO } +
                 cemiterioRival.count { it.tipoMonstro == TipoMonstroYugioh.DRAGAO }
 
-            val temDestruidorDragoes = monstrosProprios.any { !it.oculto && it.cartaBase.codigoEfeito == "BUSTER_DESTRUIDOR_DRAGOES" }
+            val drenado = temDrenarHabilidadesAtivo()
+            val temDestruidorDragoes = !drenado && monstrosProprios.any { !it.oculto && it.cartaBase.codigoEfeito == "BUSTER_DESTRUIDOR_DRAGOES" }
             if (temDestruidorDragoes) {
-                monstrosRivais.filter { !it.oculto && !it.ehMensagemEspiritualMonstro && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO }
+                monstrosRivais.filter { !it.oculto && !it.ehMensagemEspiritualMonstro && !it.cartaBase.ehLink && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO }
                     .forEach { it.emAtaque = false }
             }
+
+            val visiveisProprios = monstrosProprios.filter { !it.oculto && !it.ehMensagemEspiritualMonstro }
+            val temSolidariedade = zonasProprias.any { !it.oculta && it.carta.codigoEfeito == "MAGIA_SOLIDARIEDADE" }
+            val mesmoTipoSolidariedade = temSolidariedade && visiveisProprios.isNotEmpty() &&
+                visiveisProprios.map { it.cartaBase.tipoMonstro }.toSet().size == 1
+            val totalBackrowProprio = zonasProprias.size + if (magiaCampoPropria != null) 1 else 0
 
             for (m in monstrosProprios) {
                 if (m.oculto || m.ehMensagemEspiritualMonstro) continue
                 val bonusHarpia = if (campoHarpiaAtivo && m.cartaBase.tipoMonstro == TipoMonstroYugioh.BESTA_ALADA) 200 else 0
+                val bonusYami = if (campoYamiAtivo) {
+                    when (m.cartaBase.tipoMonstro) {
+                        TipoMonstroYugioh.MAGO, TipoMonstroYugioh.DEMONIO -> 200
+                        TipoMonstroYugioh.FADA -> -200
+                        else -> 0
+                    }
+                } else 0
+                val bonusMontanha = if (campoMontanhaAtivo && m.cartaBase.tipoMonstro in setOf(TipoMonstroYugioh.DRAGAO, TipoMonstroYugioh.BESTA_ALADA, TipoMonstroYugioh.TROVAO)) 200 else 0
+                val bonusOrichalcos = if (magiaCampoPropria?.codigoEfeito == "MAGIA_ORICHALCOS") 500 else 0
+                val bonusZumbi = if (campoZumbiAtivo && m.cartaBase.tipoMonstro == TipoMonstroYugioh.ZUMBI) 300 else 0
+                val bonusUmi = if (campoUmiAtivo && m.cartaBase.tipoMonstro in setOf(TipoMonstroYugioh.PEIXE, TipoMonstroYugioh.SERPENTE_MARINHA, TipoMonstroYugioh.TROVAO, TipoMonstroYugioh.AQUA)) 200 else 0
+                val bonusSolidariedade = if (mesmoTipoSolidariedade) 800 else 0
+
+                val equipamentosNoMonstro = (zonasMagiaArmadilhaJogador + zonasMagiaArmadilhaOponente)
+                    .filter { !it.oculta && (it.ehEquipamentoMagia || (it.carta.codigoEfeito == "ARM_METALMORPH" && !temJinzoEmCampo())) && it.monstroAlvoEquipado === m }
+                var bonusEquipAtk = 0
+                var bonusEquipDef = 0
+                for (eq in equipamentosNoMonstro) {
+                    when (eq.carta.codigoEfeito) {
+                        "MAGIA_EQUIP_MACHADO" -> bonusEquipAtk += 1000
+                        "MAGIA_EQUIP_CHIFRE" -> {
+                            bonusEquipAtk += 700
+                            bonusEquipDef += 700
+                        }
+                        "MAGIA_EQUIP_ESPADA_TREVAS" -> {
+                            bonusEquipAtk += 400
+                            bonusEquipDef -= 200
+                        }
+                        "MAGIA_EQUIP_UNIDOS" -> {
+                            val b = visiveisProprios.size * 800
+                            bonusEquipAtk += b
+                            bonusEquipDef += b
+                        }
+                        "MAGIA_EQUIP_MAGE" -> {
+                            val b = totalBackrowProprio * 500
+                            bonusEquipAtk += b
+                            bonusEquipDef += b
+                        }
+                        "ARM_METALMORPH" -> {
+                            bonusEquipAtk += 300
+                            bonusEquipDef += 300
+                        }
+                    }
+                }
+
                 val outrosDragoesProprios = monstrosProprios.count { it !== m && !it.oculto && it.cartaBase.tipoMonstro == TipoMonstroYugioh.DRAGAO }
-                val baseAtk = when (m.cartaBase.codigoEfeito) {
+                val outrosMonstrosProprios = visiveisProprios.count { it !== m }
+                val outrosMagosProprios = visiveisProprios.count { it !== m && it.cartaBase.tipoMonstro == TipoMonstroYugioh.MAGO }
+                val somaAtkNv2 = visiveisProprios.filter { it !== m && !it.cartaBase.ehXyz && !it.cartaBase.ehLink && it.cartaBase.nivel <= 2 }.sumOf { it.cartaBase.atk }
+                val armadilhasCemProprio = cemiterioProprio.count { it.tipo == TipoCartaYugioh.ARMADILHA }
+                val reguladoresCemProprio = cemiterioProprio.count { it.ehRegulador }
+                val dragoesCemProprio = cemiterioProprio.count { it.tipoMonstro == TipoMonstroYugioh.DRAGAO }
+                val ehTurnoDono = (monstrosProprios === monstrosJogador && vezDoJogador) || (monstrosProprios === monstrosOponente && !vezDoJogador)
+
+                val baseAtk = if (drenado) {
+                    m.atkBasePersonalizado
+                } else when (m.cartaBase.codigoEfeito) {
                     "DEUS_SLIFER" -> maoPropria.size * 1000
                     "FEITICEIRA" -> m.atkBasePersonalizado + (magosNosCemiterios * 300)
                     "BUSTER" -> m.atkBasePersonalizado + (dragoesRivais * 500)
                     "BUSTER_DESTRUIDOR_DRAGOES" -> m.atkBasePersonalizado + (dragoesRivais * 1000)
                     "PALADINO_NEGRO" -> m.atkBasePersonalizado + (todosDragoesEmJogo * 500)
                     "CAVALEIRO_MESTRE_DRAGOES" -> m.atkBasePersonalizado + (outrosDragoesProprios * 500)
+                    "LINK_DECODE" -> m.atkBasePersonalizado + (outrosMonstrosProprios * 500)
+                    "VALQUIRIA_MAGO" -> m.atkBasePersonalizado + (outrosMagosProprios * 200)
+                    "SINCRO_JUNK" -> m.atkBasePersonalizado + somaAtkNv2
+                    "SILENT_MAGICIAN" -> m.atkBasePersonalizado + (maoPropria.size * 500)
+                    "HERO_SHINING_FLARE" -> m.atkBasePersonalizado + (heroisCemProprio * 300)
+                    "EXODIA_NECROSS" -> m.atkBasePersonalizado + (pecasExodiaCemProprio * 500)
+                    "EXODIA_INCARNADO" -> pecasExodiaCemProprio * 1000
+                    "XYZ_CYBER_INFINITY" -> m.atkBasePersonalizado + (m.materiasXyz * 200)
+                    "URIA_SAGRADA" -> armadilhasCemProprio * 1000
+                    "ARMITYLE_CAOS" -> if (ehTurnoDono) 10000 else 0
+                    "SINCRO_RED_NOVA" -> m.atkBasePersonalizado + (reguladoresCemProprio * 500)
+                    "AMULETO_DRAGAO" -> m.atkBasePersonalizado + (todasMagiasCemiterios * 100)
+                    "BLUE_EYES_SHINING" -> m.atkBasePersonalizado + (dragoesCemProprio * 300)
+                    "INSECT_QUEEN" -> m.atkBasePersonalizado + (todosInsetosCampo * 200)
                     else -> m.atkBasePersonalizado
                 }
-                val baseDef = when (m.cartaBase.codigoEfeito) {
+                val baseDef = if (drenado) {
+                    m.defBasePersonalizada
+                } else when (m.cartaBase.codigoEfeito) {
                     "DEUS_SLIFER" -> maoPropria.size * 1000
                     "BUSTER_DESTRUIDOR_DRAGOES" -> m.defBasePersonalizada + (dragoesRivais * 1000)
                     else -> m.defBasePersonalizada
                 }
-                m.atkAtual = (baseAtk + bonusHarpia + m.modificadorPermanenteAtk + m.bonusTemporarioAtkFimTurno).coerceAtLeast(0)
-                m.defAtual = (baseDef + bonusHarpia).coerceAtLeast(0)
+                m.atkAtual = (baseAtk + bonusHarpia + bonusYami + bonusMontanha + bonusOrichalcos + bonusZumbi + bonusUmi + bonusSolidariedade + bonusEquipAtk + m.modificadorPermanenteAtk + m.bonusTemporarioAtkFimTurno).coerceAtLeast(0)
+                m.defAtual = if (m.cartaBase.ehLink) 0 else (baseDef + bonusHarpia + bonusYami + bonusMontanha + bonusZumbi + bonusUmi + bonusEquipDef + m.modificadorPermanenteDef).coerceAtLeast(0)
             }
         }
 
-        recalcularLado(monstrosJogador, maoJogador, monstrosOponente, cemiterioOponente)
-        recalcularLado(monstrosOponente, maoOponente, monstrosJogador, cemiterioJogador)
+        recalcularLado(monstrosJogador, maoJogador, monstrosOponente, cemiterioOponente, zonasMagiaArmadilhaJogador, magiaCampoJogador, cemiterioJogador)
+        recalcularLado(monstrosOponente, maoOponente, monstrosJogador, cemiterioJogador, zonasMagiaArmadilhaOponente, magiaCampoOponente, cemiterioOponente)
     }
 
     fun destruirMonstro(
         monstro: MonstroEmCampoYugioh,
         doJogador: Boolean,
-        destruidoPeloOponente: Boolean = false
+        destruidoPeloOponente: Boolean = false,
+        porBatalha: Boolean = false,
+        invocacaoAnulada: Boolean = false
     ): Boolean {
         val campo = if (doJogador) monstrosJogador else monstrosOponente
         val removido = campo.remove(monstro)
         if (removido) {
             val donoOriginalEhJog = monstro.donoOriginalEhJogador ?: doJogador
             val cemiterioDono = if (donoOriginalEhJog) cemiterioJogador else cemiterioOponente
+            descartarMateriasXyzParaCemiterio(monstro, donoEhJogador = donoOriginalEhJog)
             cemiterioDono.add(monstro.cartaBase)
 
-            // Se alguma Necrofear equipada estava controlando este monstro, vai ao cemitério sem reativar efeito de monstro
+            // Limpa Necrofear, Magias de Equipamento, Chamado dos Assombrados e Metalmorph vinculados a este monstro
             limparEquipamentoNecrofearVinculado(monstro)
 
             // Se era uma Mensagem Espiritual na Zona de Monstros, limpa o Tabuleiro do Destino e todas as outras mensagens!
@@ -411,29 +585,46 @@ class PartidaYugiohLuna(
                 limparTabuleiroEMensagensEspirituais(doJogador = donoOriginalEhJog)
             }
 
-            // Regra oficial da Necrofear das Trevas: se foi destruída na Zona de Monstros por uma carta do oponente
-            if (monstro.cartaBase.codigoEfeito == "NECROFEAR" && destruidoPeloOponente) {
-                if (donoOriginalEhJog) {
-                    necrofearDestruidaPeloOponenteJogador = true
-                } else {
-                    necrofearDestruidaPeloOponenteOponente = true
+            if (!invocacaoAnulada) {
+                // Regra oficial da Necrofear das Trevas: se foi destruída na Zona de Monstros por uma carta do oponente
+                if (monstro.cartaBase.codigoEfeito == "NECROFEAR" && destruidoPeloOponente) {
+                    if (donoOriginalEhJog) {
+                        necrofearDestruidaPeloOponenteJogador = true
+                    } else {
+                        necrofearDestruidaPeloOponenteOponente = true
+                    }
+                }
+
+                // Regra de Anjo Brilhante: quando destruído em batalha, recupera 500 LP
+                if (monstro.cartaBase.codigoEfeito == "ANJO_BRILHANTE" && porBatalha) {
+                    if (donoOriginalEhJog) lpJogador += 500 else lpOponente += 500
+                }
+
+                // Regra oficial de Sangan e Pedra Branca da Lenda: enviados do campo ao Cemitério
+                acionarEfeitoSanganSeAplicavel(monstro.cartaBase, donoEhJogador = donoOriginalEhJog)
+                acionarEfeitoPedraBrancaSeAplicavel(monstro.cartaBase, donoEhJogador = donoOriginalEhJog)
+
+                // Regra oficial de Herói Elemental Zero Absoluto: ao sair do campo, destrói todos os monstros do oponente
+                if (monstro.cartaBase.codigoEfeito == "HERO_ABSOLUTE_ZERO") {
+                    dispararSaidaDeCampoAbsoluteZero(monstro, controladorEhJogador = doJogador)
                 }
             }
-
-            // Regra oficial de Sangan: enviado do campo ao Cemitério busca 1 monstro com <= 1500 ATK
-            acionarEfeitoSanganSeAplicavel(monstro.cartaBase, donoEhJogador = donoOriginalEhJog)
             recalcularEfeitosContinuos()
         }
         return removido
     }
 
     internal fun limparEquipamentoNecrofearVinculado(monstroRemovido: MonstroEmCampoYugioh) {
-        val eqJog = zonasMagiaArmadilhaJogador.filter { it.ehEquipamentoNecrofear && it.monstroAlvoEquipado === monstroRemovido }
+        val ehVinculado: (CartaBackrowEmCampoYugioh) -> Boolean = {
+            (it.ehEquipamentoNecrofear || it.ehEquipamentoMagia || it.carta.codigoEfeito in setOf("ARM_CHAMADO_ASSOMBRADOS", "ARM_METALMORPH")) &&
+                it.monstroAlvoEquipado === monstroRemovido
+        }
+        val eqJog = zonasMagiaArmadilhaJogador.filter(ehVinculado)
         eqJog.forEach {
             zonasMagiaArmadilhaJogador.remove(it)
             cemiterioJogador.add(it.carta)
         }
-        val eqOp = zonasMagiaArmadilhaOponente.filter { it.ehEquipamentoNecrofear && it.monstroAlvoEquipado === monstroRemovido }
+        val eqOp = zonasMagiaArmadilhaOponente.filter(ehVinculado)
         eqOp.forEach {
             zonasMagiaArmadilhaOponente.remove(it)
             cemiterioOponente.add(it.carta)
@@ -463,27 +654,43 @@ class PartidaYugiohLuna(
     }
 
     /**
-     * Destrói 1 carta de Magia ou Armadilha (incluindo Magia de Campo) aplicando todas as consequências oficiais:
-     * - Tabuleiro do Destino saindo de campo: envia todos os Tabuleiros/Mensagens Espirituais do dono ao Cemitério e zera progresso.
-     * - Mundo Toon destruído: destrói imediatamente todos os monstros Toon do controlador.
-     * - Necrofear das Trevas equipada destruída: devolve controle do monstro ao dono original sem reativar Necrofear.
+     * Destrói ou bane 1 carta de Magia ou Armadilha (incluindo Magia de Campo) aplicando todas as consequências oficiais:
+     * - Tabuleiro do Destino / Mensagem Espiritual saindo de campo: limpa progresso e todas as mensagens.
+     * - Mundo Toon / Reino Toon saindo sem outro ativo: destrói imediatamente todos os monstros Toon do controlador.
+     * - Necrofear das Trevas equipada saindo: devolve controle do monstro ao dono original sem reativar Necrofear.
+     * - Chamado dos Assombrados ou Enterro Prematuro saindo: destrói o monstro revivido vinculado.
      */
-    fun destruirCartaBackrow(doJogador: Boolean, indiceUnificado: Int): String? {
+    fun destruirCartaBackrow(doJogador: Boolean, indiceUnificado: Int, banirEmVezDeDestruir: Boolean = false): String? {
         val zonas = if (doJogador) zonasMagiaArmadilhaJogador else zonasMagiaArmadilhaOponente
-        val cemiterio = if (doJogador) cemiterioJogador else cemiterioOponente
+        val destino = if (banirEmVezDeDestruir) {
+            if (doJogador) cartasBanidasJogador else cartasBanidasOponente
+        } else {
+            if (doJogador) cemiterioJogador else cemiterioOponente
+        }
         val campoMag = if (doJogador) magiaCampoJogador else magiaCampoOponente
         val nomeDono = if (doJogador) nomeJogador else nomeOponente
+        val verbo = if (banirEmVezDeDestruir) "banida" else "destruída"
 
         if (indiceUnificado == zonas.size && campoMag != null) {
             if (doJogador) magiaCampoJogador = null else magiaCampoOponente = null
-            cemiterio.add(campoMag)
+            destino.add(campoMag)
+            val extras = mutableListOf<String>()
+            if (campoMag.codigoEfeito == "MAGIA_REINO_TOON" && !temMundoToonAtivo(doJogador)) {
+                val campoMonstros = if (doJogador) monstrosJogador else monstrosOponente
+                val toons = campoMonstros.filter { it.cartaBase.ehToon }.toList()
+                if (toons.isNotEmpty()) {
+                    toons.forEach { destruirMonstro(it, doJogador = doJogador, destruidoPeloOponente = false) }
+                    extras.add("Sem Reino Toon/Mundo Toon, os monstros Toon de $nomeDono foram destruídos: ${toons.joinToString(", ") { it.cartaBase.nome }}!")
+                }
+            }
             recalcularEfeitosContinuos()
-            return "Magia de Campo ${campoMag.nome} de $nomeDono foi destruída!"
+            val extraTxt = if (extras.isNotEmpty()) " " + extras.joinToString(" ") else ""
+            return "Magia de Campo ${campoMag.nome} de $nomeDono foi $verbo!$extraTxt"
         }
         if (indiceUnificado !in zonas.indices) return null
 
         val alvo = zonas.removeAt(indiceUnificado)
-        cemiterio.add(alvo.carta)
+        destino.add(alvo.carta)
         val extras = mutableListOf<String>()
 
         // 1. Consequência oficial de Tabuleiro do Destino OU qualquer carta real de Mensagem Espiritual (I, N, A, L) saindo do campo
@@ -491,7 +698,7 @@ class PartidaYugiohLuna(
             extras.add(limparTabuleiroEMensagensEspirituais(doJogador = doJogador))
         }
 
-        // 2. Consequência oficial de Mundo Toon destruído
+        // 2. Consequência oficial de Mundo Toon saindo do campo
         if (!alvo.oculta && alvo.carta.codigoEfeito == "MAGIA_MUNDO_TOON" && !temMundoToonAtivo(doJogador)) {
             val campoMonstros = if (doJogador) monstrosJogador else monstrosOponente
             val toons = campoMonstros.filter { it.cartaBase.ehToon }.toList()
@@ -501,28 +708,39 @@ class PartidaYugiohLuna(
             }
         }
 
-        // 3. Consequência oficial de Necrofear das Trevas equipada destruída (devolve controle, NÃO reativa)
+        // 3. Consequência oficial de Necrofear das Trevas equipada saindo do campo (devolve controle, NÃO reativa)
         if (alvo.ehEquipamentoNecrofear && alvo.monstroAlvoEquipado != null) {
             val roubado = alvo.monstroAlvoEquipado!!
             val campoAtual = if (doJogador) monstrosJogador else monstrosOponente
             val campoOriginal = if (doJogador) monstrosOponente else monstrosJogador
             if (campoAtual.remove(roubado)) {
                 roubado.donoOriginalEhJogador = null
-                if (campoOriginal.size < MAX_ZONAS_MONSTRO) {
+                if (campoOriginal.size < limiteZonasMonstro(!doJogador)) {
                     campoOriginal.add(roubado)
                     extras.add("${roubado.cartaBase.nome} retornou imediatamente ao controle do seu dono original!")
                 } else {
                     val cemOriginal = if (doJogador) cemiterioOponente else cemiterioJogador
+                    descartarMateriasXyzParaCemiterio(roubado, donoEhJogador = !doJogador)
                     cemOriginal.add(roubado.cartaBase)
                     extras.add("Não havia zona livre para ${roubado.cartaBase.nome} retornar, então ele foi enviado ao Cemitério!")
                 }
             }
         }
 
+        // 4. Consequência oficial de Chamado dos Assombrados e Enterro Prematuro saindo do campo: destrói o monstro revivido vinculado!
+        if (!alvo.oculta && alvo.carta.codigoEfeito in setOf("ARM_CHAMADO_ASSOMBRADOS", "MAGIA_ENTERRO_PREMATURO") && alvo.monstroAlvoEquipado != null) {
+            val vinculado = alvo.monstroAlvoEquipado!!
+            val campoDono = if (doJogador) monstrosJogador else monstrosOponente
+            if (campoDono.contains(vinculado)) {
+                destruirMonstro(vinculado, doJogador = doJogador, destruidoPeloOponente = false)
+                extras.add("Com ${alvo.carta.nome} fora de campo, ${vinculado.cartaBase.nome} também foi destruído!")
+            }
+        }
+
         recalcularEfeitosContinuos()
         val nomeCarta = if (alvo.oculta) "${alvo.carta.nome} (que estava oculta)" else alvo.carta.nome
         val extraTxt = if (extras.isNotEmpty()) " " + extras.joinToString(" ") else ""
-        return "$nomeCarta de $nomeDono foi destruída!$extraTxt"
+        return "$nomeCarta de $nomeDono foi $verbo!$extraTxt"
     }
 
     fun destruirTodasBackrows(doJogador: Boolean): List<String> {
@@ -575,13 +793,14 @@ class PartidaYugiohLuna(
         val espadasOpTxt = if (espadasOp > 0) " Espadas da Luz Reveladora de $nomeOponente impedem você de atacar por $espadasOp turno(s)." else ""
         val exodiaContador = contarPecasExodiaNaMao(paraJogador = true)
         val exodiaTxt = if (exodiaContador > 0) " Peças do Exodia na sua mão: $exodiaContador de 5." else ""
-        val jinzoTxt = if (temJinzoEmCampo()) " Efeito contínuo de Jinzo ativo: armadilhas anuladas." else ""
+        val jinzoTxt = if (temJinzoEmCampo()) " ${obterMotivoBloqueioArmadilhas()} ativo: armadilhas anuladas." else ""
+        val skillDrainTxt = if (temDrenarHabilidadesAtivo()) " Drenar Habilidades ativo: efeitos de monstros em campo anulados." else ""
         val banidasTxt = if (cartasBanidasJogador.isNotEmpty()) ", Banidas: ${cartasBanidasJogador.size}" else ""
 
         return "Turno $turnoNumero, ${faseAtual.nomeExibicao}. Pontos de Vida: $nomeJogador $lpJogador contra $lpOponente de $nomeOponente. " +
             "Campo de $nomeOponente (${monstrosOponente.size}/$MAX_ZONAS_MONSTRO monstros): $mOp. Zonas de Magia e Armadilha (${zonasMagiaArmadilhaOponente.size}/$MAX_ZONAS_MAGIA_ARMADILHA): $backOp.$campoOpTxt " +
             "Seu campo (${monstrosJogador.size}/$MAX_ZONAS_MONSTRO monstros): $mJog. Zonas de Magia e Armadilha (${zonasMagiaArmadilhaJogador.size}/$MAX_ZONAS_MAGIA_ARMADILHA): $backJog.$campoJogTxt" +
-            "$espadasTxt$espadasOpTxt$exodiaTxt$jinzoTxt " +
+            "$espadasTxt$espadasOpTxt$exodiaTxt$jinzoTxt$skillDrainTxt " +
             "Mão: ${maoJogador.size} carta(s), Deck Principal: ${deckJogador.size}, Cemitério: ${cemiterioJogador.size}$banidasTxt, Deck Adicional: ${extraDeckJogador.size}."
     }
 
@@ -593,6 +812,7 @@ class PartidaYugiohLuna(
         monstroInvocado: MonstroEmCampoYugioh,
         invocadoPeloJogador: Boolean
     ): String {
+        if (temDrenarHabilidadesAtivo()) return ""
         if (!monstroInvocado.emAtaque || monstroInvocado.oculto) return ""
         if (monstroInvocado.cartaBase.ehDeusEgipcio && !monstroInvocado.invocadoEspecialmente) return ""
         val campoRival = if (invocadoPeloJogador) monstrosOponente else monstrosJogador
@@ -613,7 +833,7 @@ class PartidaYugiohLuna(
      * Regra oficial do Buraco Armadilha (Trap Hole):
      * Ativa na Invocação-Normal ou Invocação-Virar (Flip Summon) de um monstro com 1000+ ATK.
      * Não ativa em Invocação-Especial, nem no mesmo turno em que foi baixada, nem sob Jinzo,
-     * nem na Invocação Normal dos Deuses Egípcios, nem contra Dragão protegido por Senhor dos Dragões.
+     * nem na Invocação Normal dos Deuses Egípcios, nem contra Dragão protegido por Senhor dos Dragões ou imune a Armadilhas.
      */
     internal fun verificarBuracoArmadilhaNaInvocacao(
         monstroInvocado: MonstroEmCampoYugioh,
@@ -621,6 +841,7 @@ class PartidaYugiohLuna(
     ): String {
         if (monstroInvocado.oculto || monstroInvocado.invocadoEspecialmente) return ""
         if (monstroInvocado.cartaBase.ehDeusEgipcio) return ""
+        if (monstroInvocado.cartaBase.codigoEfeito == "BLUE_EYES_TYRANT") return ""
         if (temJinzoEmCampo()) return ""
         if (monstroInvocado.atkAtual < 1000) return ""
         if (!podeSerAlvoDeEfeito(monstroInvocado)) return ""
@@ -631,12 +852,96 @@ class PartidaYugiohLuna(
 
         val trapHole = zonasDefensor.firstOrNull {
             it.oculta && it.carta.codigoEfeito == "ARM_BURACO" && it.turnoColocada < turnoNumero
-        } ?: return ""
+        }
+        if (trapHole != null) {
+            zonasDefensor.remove(trapHole)
+            cemiterioDefensor.add(trapHole.carta)
+            destruirMonstro(monstroInvocado, doJogador = invocadoPeloJogador, destruidoPeloOponente = true)
+            return " $nomeDefensor ativou Buraco Armadilha! ${monstroInvocado.cartaBase.nome} (${monstroInvocado.atkAtual} ATK) foi destruído no momento da invocação!"
+        }
+        return ""
+    }
 
-        zonasDefensor.remove(trapHole)
-        cemiterioDefensor.add(trapHole.carta)
-        destruirMonstro(monstroInvocado, doJogador = invocadoPeloJogador, destruidoPeloOponente = true)
-        return " $nomeDefensor ativou Buraco Armadilha! ${monstroInvocado.cartaBase.nome} (${monstroInvocado.atkAtual} ATK) foi destruído no momento da invocação!"
+    internal fun verificarArmadilhasRespostaInvocacao(
+        monstroInvocado: MonstroEmCampoYugioh,
+        invocadoPeloJogador: Boolean
+    ): String {
+        if (monstroInvocado.oculto || (monstroInvocado.cartaBase.ehDeusEgipcio && !monstroInvocado.invocadoEspecialmente)) return ""
+        if (monstroInvocado.cartaBase.codigoEfeito == "BLUE_EYES_TYRANT") return ""
+        if (temJinzoEmCampo()) return ""
+        val zonasDefensor = if (invocadoPeloJogador) zonasMagiaArmadilhaOponente else zonasMagiaArmadilhaJogador
+        val cemiterioDefensor = if (invocadoPeloJogador) cemiterioOponente else cemiterioJogador
+        val nomeDefensor = if (invocadoPeloJogador) nomeOponente else nomeJogador
+
+        // 1. Julgamento Solene (Counter Trap): paga metade dos LP para anular e destruir Invocação Normal, Virar ou Especial!
+        val julgamento = zonasDefensor.firstOrNull {
+            it.oculta && it.carta.codigoEfeito == "ARM_JULGAMENTO_SOLENE" && it.turnoColocada < turnoNumero
+        }
+        if (julgamento != null) {
+            val lpDef = if (invocadoPeloJogador) lpOponente else lpJogador
+            if (lpDef >= 2) {
+                val custo = lpDef / 2
+                if (invocadoPeloJogador) lpOponente -= custo else lpJogador -= custo
+                zonasDefensor.remove(julgamento)
+                cemiterioDefensor.add(julgamento.carta)
+                destruirMonstro(monstroInvocado, doJogador = invocadoPeloJogador, destruidoPeloOponente = true, invocacaoAnulada = true)
+                return " $nomeDefensor ativou a Armadilha de Resposta Julgamento Solene pagando $custo LP! A invocação de ${monstroInvocado.cartaBase.nome} foi anulada e ele foi destruído!"
+            }
+        }
+
+        // 2. Golpe Solene (Counter Trap): regra oficial Konami — paga 1500 LP para anular e destruir Invocação-Especial!
+        val golpe = zonasDefensor.firstOrNull {
+            it.oculta && it.carta.codigoEfeito == "ARM_GOLPE_SOLENE" && it.turnoColocada < turnoNumero
+        }
+        if (golpe != null && monstroInvocado.invocadoEspecialmente) {
+            val lpDef = if (invocadoPeloJogador) lpOponente else lpJogador
+            if (lpDef > 1500) {
+                if (invocadoPeloJogador) lpOponente -= 1500 else lpJogador -= 1500
+                zonasDefensor.remove(golpe)
+                cemiterioDefensor.add(golpe.carta)
+                destruirMonstro(monstroInvocado, doJogador = invocadoPeloJogador, destruidoPeloOponente = true, invocacaoAnulada = true)
+                return " $nomeDefensor ativou a Armadilha de Resposta Golpe Solene pagando 1500 LP! A Invocação-Especial de ${monstroInvocado.cartaBase.nome} foi anulada e ele foi destruído!"
+            }
+        }
+
+        // 3. Buraco Armadilha Sem Fundo: monstro com 1500+ ATK (Normal, Virar ou Especial) é destruído e banido!
+        val semFundo = zonasDefensor.firstOrNull {
+            it.oculta && it.carta.codigoEfeito == "ARM_BURACO_SEM_FUNDO" && it.turnoColocada < turnoNumero
+        }
+        if (semFundo != null && monstroInvocado.atkAtual >= 1500) {
+            zonasDefensor.remove(semFundo)
+            cemiterioDefensor.add(semFundo.carta)
+            val protStardust = tentarProtegerComStardust(donoProtegidoEhJogador = invocadoPeloJogador, descricaoEfeito = "Buraco Armadilha Sem Fundo")
+            if (protStardust != null) return " $protStardust"
+            val campoInv = if (invocadoPeloJogador) monstrosJogador else monstrosOponente
+            val donoOrig = monstroInvocado.donoOriginalEhJogador ?: invocadoPeloJogador
+            val banInv = if (donoOrig) cartasBanidasJogador else cartasBanidasOponente
+            campoInv.remove(monstroInvocado)
+            descartarMateriasXyzParaCemiterio(monstroInvocado, donoEhJogador = donoOrig)
+            limparEquipamentoNecrofearVinculado(monstroInvocado)
+            banInv.add(monstroInvocado.cartaBase)
+            val txtAbs = dispararSaidaDeCampoAbsoluteZero(monstroInvocado, controladorEhJogador = invocadoPeloJogador)
+            recalcularEfeitosContinuos()
+            return " $nomeDefensor ativou Buraco Armadilha Sem Fundo! ${monstroInvocado.cartaBase.nome} (${monstroInvocado.atkAtual} ATK) foi destruído e BANIDO!$txtAbs"
+        }
+
+        // 4. Tributo Torrencial (Armadilha Normal): destrói TODOS os monstros no campo (exceto imunes a Armadilhas)!
+        val torrencial = zonasDefensor.firstOrNull {
+            it.oculta && it.carta.codigoEfeito == "ARM_TRIBUTO_TORRENCIAL" && it.turnoColocada < turnoNumero
+        }
+        if (torrencial != null) {
+            zonasDefensor.remove(torrencial)
+            cemiterioDefensor.add(torrencial.carta)
+            val protStardust = tentarProtegerComStardust(donoProtegidoEhJogador = invocadoPeloJogador, descricaoEfeito = "Tributo Torrencial")
+            if (protStardust != null) return " $protStardust"
+            val listaJog = monstrosJogador.filter { !it.ehMensagemEspiritualMonstro && it.cartaBase.codigoEfeito != "BLUE_EYES_TYRANT" }.toList()
+            val listaOp = monstrosOponente.filter { !it.ehMensagemEspiritualMonstro && it.cartaBase.codigoEfeito != "BLUE_EYES_TYRANT" }.toList()
+            listaJog.forEach { destruirMonstro(it, doJogador = true, destruidoPeloOponente = invocadoPeloJogador) }
+            listaOp.forEach { destruirMonstro(it, doJogador = false, destruidoPeloOponente = !invocadoPeloJogador) }
+            recalcularEfeitosContinuos()
+            return " $nomeDefensor ativou Tributo Torrencial na invocação! Todos os monstros vulneráveis em campo foram destruídos!"
+        }
+        return ""
     }
 
     /**
@@ -666,8 +971,8 @@ class PartidaYugiohLuna(
         if (carta.tipo != TipoCartaYugioh.MONSTRO) {
             return ResultadoAcaoYugioh(false, "${carta.nome} não é uma carta de monstro.")
         }
-        if (carta.ehFusao) {
-            return ResultadoAcaoYugioh(false, "Regra oficial: ${carta.nome} é um Monstro de Fusão do Deck Adicional e só pode entrar por Invocação-Fusão.")
+        if (carta.pertenceAoDeckAdicional) {
+            return ResultadoAcaoYugioh(false, "Regra oficial: ${carta.nome} pertence ao Deck Adicional (${carta.categoriaOficial.nomeExibicao}) e só pode entrar pela sua invocação especial.")
         }
         if (carta.ehRitual) {
             return ResultadoAcaoYugioh(false, "Regra oficial: ${carta.nome} é um Monstro de Ritual e não pode ser Invocado Normalmente nem Baixado. Use sua Magia de Ritual.")
@@ -713,10 +1018,15 @@ class PartidaYugiohLuna(
                 campo.remove(it)
                 val donoOriginalEhJog = it.donoOriginalEhJogador ?: paraJogador
                 val cemDono = if (donoOriginalEhJog) cemiterioJogador else cemiterioOponente
+                descartarMateriasXyzParaCemiterio(it, donoEhJogador = donoOriginalEhJog)
                 cemDono.add(it.cartaBase)
                 limparEquipamentoNecrofearVinculado(it)
                 val msgSangan = acionarEfeitoSanganSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
                 if (msgSangan.isNotBlank()) txtSanganList.add(msgSangan)
+                val msgPedra = acionarEfeitoPedraBrancaSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
+                if (msgPedra.isNotBlank()) txtSanganList.add(msgPedra)
+                val msgAbs = dispararSaidaDeCampoAbsoluteZero(it, controladorEhJogador = paraJogador)
+                if (msgAbs.isNotBlank()) txtSanganList.add(msgAbs)
             }
             txtTributo = "Tributo realizado com ${nomesSacrificados.joinToString(" e ")}! "
         } else {
@@ -743,26 +1053,176 @@ class PartidaYugiohLuna(
             invocadoEspecialmente = false
         )
 
-        var txtEfeito = ""
-        var somAplausos = carta.ehDeusEgipcio
-        if (emAtaque && carta.codigoEfeito == "DRAGAO_RA") {
-            val lpAtual = if (paraJogador) lpJogador else lpOponente
-            if (lpAtual > 100) {
-                val pago = lpAtual - 100
-                if (paraJogador) lpJogador = 100 else lpOponente = 100
-                novoMonstro.atkBasePersonalizado = pago
-                novoMonstro.defBasePersonalizada = pago
-                novoMonstro.atkAtual = pago
-                novoMonstro.defAtual = pago
-                txtEfeito = " Poder Divino de Rá: pagou $pago LP (restam 100 LP) e o Dragão Alado de Rá atingiu $pago de Ataque e Defesa!"
-            } else {
-                txtEfeito = " O Dragão Alado de Rá entrou em campo sem LP excedentes para converter (0 ATK / 0 DEF)."
-            }
-        }
-
+        val somAplausos = carta.ehDeusEgipcio
         campo.add(novoMonstro)
         invocacoesNormaisUsadasNoTurno++
         recalcularEfeitosContinuos()
+
+        // Resposta à invocação primeiro: se Julgamento Solene anular a Invocação Normal, os efeitos de entrada NÃO ativam!
+        val txtRespInv = if (campo.contains(novoMonstro)) verificarArmadilhasRespostaInvocacao(novoMonstro, paraJogador) else ""
+        val invocacaoFoiAnulada = txtRespInv.contains("foi anulada")
+
+        var txtEfeito = ""
+        if (emAtaque && !invocacaoFoiAnulada && campo.contains(novoMonstro) && !temDrenarHabilidadesAtivo()) {
+            when (carta.codigoEfeito) {
+                "DRAGAO_RA" -> {
+                    val lpAtual = if (paraJogador) lpJogador else lpOponente
+                    if (lpAtual > 100) {
+                        val pago = lpAtual - 100
+                        if (paraJogador) lpJogador = 100 else lpOponente = 100
+                        novoMonstro.atkBasePersonalizado = pago
+                        novoMonstro.defBasePersonalizada = pago
+                        novoMonstro.atkAtual = pago
+                        novoMonstro.defAtual = pago
+                        txtEfeito = " Poder Divino de Rá: pagou $pago LP (restam 100 LP) e o Dragão Alado de Rá atingiu $pago de Ataque e Defesa!"
+                    } else {
+                        txtEfeito = " O Dragão Alado de Rá entrou em campo sem LP excedentes para converter (0 ATK / 0 DEF)."
+                    }
+                }
+                "SPIRIT_TSUKUYOMI" -> {
+                    val campoRival = if (paraJogador) monstrosOponente else monstrosJogador
+                    val alvo = campoRival.firstOrNull { !it.oculto && !it.cartaBase.ehLink && podeSerAlvoDeEfeito(it) }
+                    if (alvo != null) {
+                        alvo.emAtaque = false
+                        alvo.oculto = true
+                        txtEfeito = " Efeito de Tsukuyomi: virou ${alvo.cartaBase.nome} do oponente para Posição de Defesa oculta!"
+                    }
+                }
+                "REGULADOR_SUCATA" -> {
+                    val limZ = limiteZonasMonstro(paraJogador)
+                    if (campo.size < limZ) {
+                        val alvoCem = cemiterio.firstOrNull {
+                            it.tipo == TipoCartaYugioh.MONSTRO && !it.pertenceAoDeckAdicional && !it.ehEspirito && it.nivel in 1..2
+                        }
+                        if (alvoCem != null) {
+                            cemiterio.remove(alvoCem)
+                            campo.add(
+                                MonstroEmCampoYugioh(
+                                    cartaBase = alvoCem,
+                                    atkAtual = alvoCem.atk,
+                                    defAtual = alvoCem.def,
+                                    emAtaque = false,
+                                    oculto = false,
+                                    invocadoNesteTurno = true,
+                                    mudouPosicaoNesteTurno = true,
+                                    invocadoEspecialmente = true
+                                )
+                            )
+                            txtEfeito = " Efeito de Sincron Sucata: reviveu ${alvoCem.nome} (Nível ${alvoCem.nivel}) em Posição de Defesa!"
+                        }
+                    }
+                }
+                "HERO_BUBBLEMAN" -> if (mao.isEmpty()) {
+                    val c1 = comprarCarta(paraJogador)
+                    val c2 = if (!dueloEncerrado) comprarCarta(paraJogador) else null
+                    val nomes = listOfNotNull(c1?.nome, c2?.nome).joinToString(" e ")
+                    if (nomes.isNotBlank()) txtEfeito = " Efeito de Herói Elemental Bubbleman: mão vazia, comprou 2 cartas ($nomes)!"
+                }
+                "HERO_STRATOS" -> {
+                    val deckP = if (paraJogador) deckJogador else deckOponente
+                    val heroi = deckP.firstOrNull { it.ehHeroiElemental && !it.pertenceAoDeckAdicional }
+                    if (heroi != null) {
+                        deckP.remove(heroi)
+                        deckP.shuffle(Random(System.nanoTime()))
+                        mao.add(heroi)
+                        txtEfeito = " Efeito de Herói Elemental Stratos: buscou ${heroi.nome} do Deck à mão!"
+                    }
+                }
+                "DMOC" -> {
+                    val magiaCem = cemiterio.lastOrNull { it.tipo == TipoCartaYugioh.MAGIA && !it.ehMensagemEspiritual }
+                    if (magiaCem != null) {
+                        cemiterio.remove(magiaCem)
+                        mao.add(magiaCem)
+                        txtEfeito = " Efeito de Mago Negro do Caos: recuperou ${magiaCem.nome} do Cemitério para a mão!"
+                    }
+                }
+                "REDMD" -> {
+                    val limZ = limiteZonasMonstro(paraJogador)
+                    if (campo.size < limZ) {
+                        val dragaoCem = cemiterio.filter { it.tipo == TipoCartaYugioh.MONSTRO && it.tipoMonstro == TipoMonstroYugioh.DRAGAO && podeSerRevividoPorRenascimento(it, paraJogador) }.maxByOrNull { it.atk }
+                        if (dragaoCem != null) {
+                            cemiterio.remove(dragaoCem)
+                            campo.add(
+                                MonstroEmCampoYugioh(
+                                    cartaBase = dragaoCem,
+                                    atkAtual = dragaoCem.atk,
+                                    defAtual = dragaoCem.def,
+                                    emAtaque = true,
+                                    oculto = false,
+                                    invocadoNesteTurno = true,
+                                    mudouPosicaoNesteTurno = true,
+                                    invocadoEspecialmente = true
+                                )
+                            )
+                            txtEfeito = " Efeito de Dragão de Metal das Trevas de Olhos Vermelhos: reviveu ${dragaoCem.nome} (${dragaoCem.atk} ATK)!"
+                        }
+                    }
+                }
+                "SABIO_OLHOS_AZUIS" -> {
+                    val deckP = if (paraJogador) deckJogador else deckOponente
+                    val buscado = deckP.firstOrNull { it.id == 13 } ?: deckP.firstOrNull { it.tipo == TipoCartaYugioh.MONSTRO && it.nivel == 1 }
+                    if (buscado != null) {
+                        deckP.remove(buscado)
+                        deckP.shuffle(Random(System.nanoTime()))
+                        mao.add(buscado)
+                        txtEfeito = " Efeito de Sábio com Olhos de Azul: buscou ${buscado.nome} do Deck à mão!"
+                    }
+                }
+                "URIA_SAGRADA" -> {
+                    if (contarAlvosBackrow(doJogador = !paraJogador) > 0) {
+                        val idxAlvo = if (paraJogador) indiceAlvoBackrowSelecionado.coerceIn(0, contarAlvosBackrow(false) - 1) else 0
+                        val relato = destruirCartaBackrow(doJogador = !paraJogador, indiceUnificado = idxAlvo)
+                        if (relato != null) txtEfeito = " Efeito de Uria: $relato"
+                    }
+                }
+                "APRENDIZ_ILUSORIO" -> {
+                    val deckP = if (paraJogador) deckJogador else deckOponente
+                    val magoNegro = deckP.firstOrNull { it.id == 1 }
+                    if (magoNegro != null) {
+                        deckP.remove(magoNegro)
+                        deckP.shuffle(Random(System.nanoTime()))
+                        mao.add(magoNegro)
+                        txtEfeito = " Efeito de Aprendiz de Mago Ilusório: buscou Mago Negro do Deck à mão!"
+                    }
+                }
+                "BASTAO_MAGO" -> {
+                    val deckP = if (paraJogador) deckJogador else deckOponente
+                    val magiaMago = deckP.firstOrNull { it.id in setOf(95, 224, 225, 226) }
+                    if (magiaMago != null) {
+                        deckP.remove(magiaMago)
+                        deckP.shuffle(Random(System.nanoTime()))
+                        mao.add(magiaMago)
+                        txtEfeito = " Efeito de Bastão do Mago: buscou ${magiaMago.nome} do Deck à mão!"
+                    }
+                }
+                "KINGS_KNIGHT" -> {
+                    val temRainha = campo.any { !it.oculto && it.cartaBase.id == 313 }
+                    val limZ = limiteZonasMonstro(paraJogador)
+                    if (temRainha && campo.size < limZ) {
+                        val deckP = if (paraJogador) deckJogador else deckOponente
+                        val valete = deckP.firstOrNull { it.id == 315 }
+                        if (valete != null) {
+                            deckP.remove(valete)
+                            deckP.shuffle(Random(System.nanoTime()))
+                            campo.add(
+                                MonstroEmCampoYugioh(
+                                    cartaBase = valete,
+                                    atkAtual = valete.atk,
+                                    defAtual = valete.def,
+                                    emAtaque = true,
+                                    oculto = false,
+                                    invocadoNesteTurno = true,
+                                    mudouPosicaoNesteTurno = true,
+                                    invocadoEspecialmente = true
+                                )
+                            )
+                            txtEfeito = " Efeito de Cavaleiro do Rei: Invocou Especialmente Cavaleiro do Valete (1900 ATK) do Deck!"
+                        }
+                    }
+                }
+            }
+            recalcularEfeitosContinuos()
+        }
 
         val txtSlifer = if (campo.contains(novoMonstro)) verificarEfeitoSliferOponenteNaInvocacao(novoMonstro, paraJogador) else ""
         val txtTrapHole = if (campo.contains(novoMonstro)) verificarBuracoArmadilhaNaInvocacao(novoMonstro, paraJogador) else ""
@@ -776,7 +1236,7 @@ class PartidaYugiohLuna(
         }
         val ator = if (paraJogador) "Você colocou" else "$nomeOponente colocou"
         val msg = if (emAtaque) {
-            "$txtTributo${carta.nome} foi $modoTxt!$txtEfeito$txtSangan$txtCampoHarpia$txtSlifer$txtTrapHole"
+            "$txtTributo${carta.nome} foi $modoTxt!$txtEfeito$txtSangan$txtCampoHarpia$txtRespInv$txtSlifer$txtTrapHole"
         } else {
             if (paraJogador) "$txtTributo${carta.nome} foi $modoTxt!$txtSangan" else "$txtTributo$ator um monstro oculto em Posição de Defesa.$txtSangan"
         }
@@ -784,7 +1244,7 @@ class PartidaYugiohLuna(
         return ResultadoAcaoYugioh(
             sucesso = true,
             mensagem = msg,
-            somNegativo = txtTrapHole.isNotBlank() || txtSlifer.contains("destruído"),
+            somNegativo = txtTrapHole.isNotBlank() || txtRespInv.isNotBlank() || txtSlifer.contains("destruído"),
             somAplausos = somAplausos
         )
     }
@@ -828,12 +1288,15 @@ class PartidaYugiohLuna(
         )
         campoProprio.add(cyber)
         recalcularEfeitosContinuos()
-        val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(cyber, paraJogador)
+        val txtResp = verificarArmadilhasRespostaInvocacao(cyber, paraJogador)
+        val txtSlifer = if (campoProprio.contains(cyber)) verificarEfeitoSliferOponenteNaInvocacao(cyber, paraJogador) else ""
+        verificarFimDeDuelo()
         val posTxt = if (emAtaque) "Ataque (${cyber.atkAtual} ATK)" else "Defesa face para cima (${cyber.defAtual} DEF)"
         return ResultadoAcaoYugioh(
             sucesso = true,
-            mensagem = "Invocação-Especial! Dragão Cibernético entrou em $posTxt sem gastar sua Invocação Normal!$txtSlifer",
-            somPositivo = true
+            mensagem = "Invocação-Especial! Dragão Cibernético entrou em $posTxt sem gastar sua Invocação Normal!$txtResp$txtSlifer",
+            somPositivo = txtResp.isBlank(),
+            somNegativo = txtResp.isNotBlank()
         )
     }
 
@@ -876,9 +1339,12 @@ class PartidaYugiohLuna(
             campoRival.remove(it)
             val donoOriginalEhJog = it.donoOriginalEhJogador ?: !paraJogador
             val cemDono = if (donoOriginalEhJog) cemiterioJogador else cemiterioOponente
+            descartarMateriasXyzParaCemiterio(it, donoEhJogador = donoOriginalEhJog)
             cemDono.add(it.cartaBase)
             limparEquipamentoNecrofearVinculado(it)
             acionarEfeitoSanganSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
+            acionarEfeitoPedraBrancaSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
+            dispararSaidaDeCampoAbsoluteZero(it, controladorEhJogador = !paraJogador)
         }
 
         val golem = MonstroEmCampoYugioh(
@@ -898,12 +1364,14 @@ class PartidaYugiohLuna(
         val invocadosEsp = if (paraJogador) idsInvocadosEspecialCorretamenteJogador else idsInvocadosEspecialCorretamenteOponente
         invocadosEsp.add(carta.id)
         recalcularEfeitosContinuos()
-        val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(golem, invocadoPeloJogador = !paraJogador)
+        val txtResp = verificarArmadilhasRespostaInvocacao(golem, invocadoPeloJogador = !paraJogador)
+        val txtSlifer = if (campoRival.contains(golem)) verificarEfeitoSliferOponenteNaInvocacao(golem, invocadoPeloJogador = !paraJogador) else ""
+        verificarFimDeDuelo()
 
         val nomeAlvo = if (paraJogador) nomeOponente else nomeJogador
         return ResultadoAcaoYugioh(
             sucesso = true,
-            mensagem = "Invocação-Especial de Lava Golem! Tributou ${nomesTrib.joinToString(" e ")} do campo de $nomeAlvo e invocou Lava Golem (3000 ATK) no campo de $nomeAlvo! Ele sofrerá 1000 de dano a cada Fase de Espera.$txtSlifer",
+            mensagem = "Invocação-Especial de Lava Golem! Tributou ${nomesTrib.joinToString(" e ")} do campo de $nomeAlvo e invocou Lava Golem (3000 ATK) no campo de $nomeAlvo! Ele sofrerá 1000 de dano a cada Fase de Espera.$txtResp$txtSlifer",
             somPositivo = true
         )
     }
@@ -932,8 +1400,9 @@ class PartidaYugiohLuna(
         if (indiceMao !in mao.indices || mao[indiceMao].codigoEfeito != "NECROFEAR") {
             return ResultadoAcaoYugioh(false, "Selecione Necrofear das Trevas na mão.")
         }
-        if (campo.size >= MAX_ZONAS_MONSTRO) {
-            return ResultadoAcaoYugioh(false, "Regra oficial: suas $MAX_ZONAS_MONSTRO Zonas de Monstro estão ocupadas! Libere 1 espaço antes de invocar Necrofear das Trevas.")
+        val limZonas = limiteZonasMonstro(paraJogador)
+        if (campo.size >= limZonas) {
+            return ResultadoAcaoYugioh(false, "Regra oficial: suas $limZonas Zona(s) de Monstro disponíveis estão ocupadas! Libere 1 espaço antes de invocar Necrofear das Trevas.")
         }
         val demoniosCemiterio = cemiterio.filter { it.tipo == TipoCartaYugioh.MONSTRO && it.tipoMonstro == TipoMonstroYugioh.DEMONIO }
         if (demoniosCemiterio.size < 3) {
@@ -964,13 +1433,16 @@ class PartidaYugiohLuna(
         )
         campo.add(necro)
         recalcularEfeitosContinuos()
-        val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(necro, paraJogador)
+        val txtResp = verificarArmadilhasRespostaInvocacao(necro, paraJogador)
+        val txtSlifer = if (campo.contains(necro)) verificarEfeitoSliferOponenteNaInvocacao(necro, paraJogador) else ""
+        verificarFimDeDuelo()
         val posTxt = if (emAtaque) "Ataque (${necro.atkAtual} ATK)" else "Defesa face para cima (${necro.defAtual} DEF)"
         return ResultadoAcaoYugioh(
             sucesso = true,
-            mensagem = "Invocação-Especial! Banidos 3 Demônios (${banidos.joinToString(", ") { it.nome }}) do Cemitério para invocar Necrofear das Trevas em $posTxt!$txtSlifer",
-            somPositivo = true,
-            somAplausos = true
+            mensagem = "Invocação-Especial! Banidos 3 Demônios (${banidos.joinToString(", ") { it.nome }}) do Cemitério para invocar Necrofear das Trevas em $posTxt!$txtResp$txtSlifer",
+            somPositivo = txtResp.isBlank(),
+            somNegativo = txtResp.isNotBlank(),
+            somAplausos = txtResp.isBlank()
         )
     }
 
@@ -1013,9 +1485,12 @@ class PartidaYugiohLuna(
                 campo.remove(it)
                 val donoOriginalEhJog = it.donoOriginalEhJogador ?: paraJogador
                 val cemDono = if (donoOriginalEhJog) cemiterioJogador else cemiterioOponente
+                descartarMateriasXyzParaCemiterio(it, donoEhJogador = donoOriginalEhJog)
                 cemDono.add(it.cartaBase)
                 limparEquipamentoNecrofearVinculado(it)
                 acionarEfeitoSanganSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
+                acionarEfeitoPedraBrancaSeAplicavel(it.cartaBase, donoEhJogador = donoOriginalEhJog)
+                dispararSaidaDeCampoAbsoluteZero(it, controladorEhJogador = paraJogador)
             }
             txtTrib = "Tributou ${nomesSac.joinToString(" e ")} e "
         } else {
@@ -1041,12 +1516,15 @@ class PartidaYugiohLuna(
         )
         campo.add(toon)
         recalcularEfeitosContinuos()
-        val txtSlifer = verificarEfeitoSliferOponenteNaInvocacao(toon, paraJogador)
+        val txtResp = verificarArmadilhasRespostaInvocacao(toon, paraJogador)
+        val txtSlifer = if (campo.contains(toon)) verificarEfeitoSliferOponenteNaInvocacao(toon, paraJogador) else ""
+        verificarFimDeDuelo()
         val posTxt = if (emAtaque) "Ataque (${toon.atkAtual} ATK)" else "Defesa face para cima (${toon.defAtual} DEF)"
         return ResultadoAcaoYugioh(
             sucesso = true,
-            mensagem = "Invocação-Especial Toon! ${txtTrib}invocou ${carta.nome} em $posTxt! Ele não poderá atacar neste turno.$txtSlifer",
-            somPositivo = true
+            mensagem = "Invocação-Especial Toon! ${txtTrib}invocou ${carta.nome} em $posTxt! Ele não poderá atacar neste turno.$txtResp$txtSlifer",
+            somPositivo = txtResp.isBlank(),
+            somNegativo = txtResp.isNotBlank()
         )
     }
 
@@ -1144,7 +1622,120 @@ class PartidaYugiohLuna(
                 somPositivo = true
             )
         }
+        if (alvo.carta.codigoEfeito == "ARM_CHAMADO_ASSOMBRADOS") {
+            val campoDono = if (paraJogador) monstrosJogador else monstrosOponente
+            val cemDono = if (paraJogador) cemiterioJogador else cemiterioOponente
+            if (campoDono.size >= limiteZonasMonstro(paraJogador)) {
+                return ResultadoAcaoYugioh(false, "Não há Zona de Monstro livre para ativar Chamado dos Assombrados.")
+            }
+            val alvoRev = cemDono.filter { podeSerRevividoPorRenascimento(it, doCemiterioDoJogador = paraJogador) }.maxByOrNull { it.atk }
+                ?: return ResultadoAcaoYugioh(false, "Não há monstro elegível no seu Cemitério para Chamado dos Assombrados.")
+            cemDono.remove(alvoRev)
+            alvo.oculta = false
+            val revivido = MonstroEmCampoYugioh(
+                cartaBase = alvoRev,
+                atkAtual = alvoRev.atk,
+                defAtual = alvoRev.def,
+                emAtaque = true,
+                oculto = false,
+                invocadoNesteTurno = true,
+                mudouPosicaoNesteTurno = true,
+                invocadoEspecialmente = true,
+                destruirNaEndPhase = alvoRev.ehDeusEgipcio
+            )
+            campoDono.add(revivido)
+            alvo.monstroAlvoEquipado = revivido
+            recalcularEfeitosContinuos()
+            val txtResp = verificarArmadilhasRespostaInvocacao(revivido, paraJogador)
+            val txtSlifer = if (campoDono.contains(revivido)) verificarEfeitoSliferOponenteNaInvocacao(revivido, paraJogador) else ""
+            verificarFimDeDuelo()
+            return ResultadoAcaoYugioh(
+                true,
+                "Chamado dos Assombrados ativado! Invocou Especialmente ${alvoRev.nome} (${revivido.atkAtual} ATK) do seu Cemitério em Posição de Ataque!$txtResp$txtSlifer",
+                somPositivo = txtResp.isBlank(),
+                somNegativo = txtResp.isNotBlank()
+            )
+        }
+        if (alvo.carta.codigoEfeito == "ARM_ALMA_ETERNA") {
+            val campoDono = if (paraJogador) monstrosJogador else monstrosOponente
+            val maoDono = if (paraJogador) maoJogador else maoOponente
+            val cemDono = if (paraJogador) cemiterioJogador else cemiterioOponente
+            if (campoDono.size >= limiteZonasMonstro(paraJogador)) {
+                return ResultadoAcaoYugioh(false, "Não há Zona de Monstro livre para ativar Alma Eterna.")
+            }
+            val magoMao = maoDono.firstOrNull { it.id == 1 }
+            val magoCem = if (magoMao == null) cemDono.firstOrNull { it.id == 1 } else null
+            val mago = magoMao ?: magoCem
+                ?: return ResultadoAcaoYugioh(false, "Alma Eterna exige Mago Negro na sua mão ou no seu Cemitério.")
+            if (magoMao != null) {
+                maoDono.remove(magoMao)
+                ajustarSelecaoMao(paraJogador)
+            } else {
+                cemDono.remove(magoCem)
+            }
+            alvo.oculta = false
+            val novoMago = MonstroEmCampoYugioh(
+                cartaBase = mago,
+                atkAtual = mago.atk,
+                defAtual = mago.def,
+                emAtaque = true,
+                oculto = false,
+                invocadoNesteTurno = true,
+                mudouPosicaoNesteTurno = true,
+                invocadoEspecialmente = true
+            )
+            campoDono.add(novoMago)
+            recalcularEfeitosContinuos()
+            val txtResp = verificarArmadilhasRespostaInvocacao(novoMago, paraJogador)
+            val txtSlifer = if (campoDono.contains(novoMago)) verificarEfeitoSliferOponenteNaInvocacao(novoMago, paraJogador) else ""
+            verificarFimDeDuelo()
+            return ResultadoAcaoYugioh(
+                true,
+                "Alma Eterna ativada! Invocou Especialmente Mago Negro (${novoMago.atkAtual} ATK)!$txtResp$txtSlifer",
+                somPositivo = txtResp.isBlank(),
+                somNegativo = txtResp.isNotBlank()
+            )
+        }
+        if (alvo.carta.codigoEfeito == "ARM_METALMORPH") {
+            val campoDono = if (paraJogador) monstrosJogador else monstrosOponente
+            val cemDono = if (paraJogador) cemiterioJogador else cemiterioOponente
+            val elegiveis = campoDono.filter { !it.oculto && !it.ehMensagemEspiritualMonstro && podeSerAlvoDeEfeito(it) }
+            val alvoEq = elegiveis.maxByOrNull { it.atkAtual }
+                ?: return ResultadoAcaoYugioh(false, "Regra oficial: Metalmorph exige pelo menos 1 monstro face para cima no seu campo para equipar.")
+            if (alvoEq.cartaBase.codigoEfeito == "GEARFRIED") {
+                zonas.remove(alvo)
+                cemDono.add(alvo.carta)
+                return ResultadoAcaoYugioh(
+                    true,
+                    "Metalmorph equipado em Gearfried, o Cavaleiro de Ferro, mas o efeito de Gearfried destruiu Metalmorph imediatamente!"
+                )
+            }
+            alvo.oculta = false
+            alvo.monstroAlvoEquipado = alvoEq
+            recalcularEfeitosContinuos()
+            return ResultadoAcaoYugioh(
+                true,
+                "Metalmorph ativado e equipado em ${alvoEq.cartaBase.nome}! Ganhou +300 ATK e +300 DEF (${alvoEq.atkAtual} ATK / ${alvoEq.defAtual} DEF) e ganha metade do ATK do alvo quando atacar!",
+                somPositivo = true
+            )
+        }
+        if (alvo.carta.codigoEfeito == "ARM_SKILL_DRAIN") {
+            val lpAtual = if (paraJogador) lpJogador else lpOponente
+            if (lpAtual <= 1000) {
+                return ResultadoAcaoYugioh(false, "Regra oficial: Drenar Habilidades exige pagar 1000 LP para ativar e seus LP são insuficientes ($lpAtual LP).")
+            }
+            if (paraJogador) lpJogador -= 1000 else lpOponente -= 1000
+            alvo.oculta = false
+            recalcularEfeitosContinuos()
+            val lpRest = if (paraJogador) lpJogador else lpOponente
+            return ResultadoAcaoYugioh(
+                true,
+                "Drenar Habilidades ativado pagando 1000 LP (LP restantes: $lpRest)! Os efeitos dos monstros face para cima em campo foram anulados!",
+                somPositivo = true
+            )
+        }
         alvo.oculta = false
+        recalcularEfeitosContinuos()
         return ResultadoAcaoYugioh(true, "${alvo.carta.nome} foi ativada face para cima!", somPositivo = true)
     }
 
@@ -1195,6 +1786,9 @@ class PartidaYugiohLuna(
         }
         val campo = if (paraJogador) monstrosJogador else monstrosOponente
         if (!campo.contains(monstro)) return ResultadoAcaoYugioh(false, "Monstro não está em campo.")
+        if (monstro.cartaBase.ehLink) {
+            return ResultadoAcaoYugioh(false, "Regra oficial: ${monstro.cartaBase.nome} é um Monstro Link (não possui Defesa) e nunca pode mudar para Posição de Defesa.")
+        }
         if (monstro.invocadoNesteTurno || monstro.mudouPosicaoNesteTurno || monstro.jaAtacouNesteTurno) {
             return ResultadoAcaoYugioh(false, "Regra oficial: ${monstro.cartaBase.nome} não pode mudar de posição neste turno (foi invocado, já atacou ou já mudou de posição).")
         }
@@ -1206,11 +1800,17 @@ class PartidaYugiohLuna(
             monstro.oculto = false
             monstro.mudouPosicaoNesteTurno = true
             recalcularEfeitosContinuos()
-            val txtTrap = verificarBuracoArmadilhaNaInvocacao(monstro, paraJogador)
+            val txtResp = verificarArmadilhasRespostaInvocacao(monstro, paraJogador)
+            val invocacaoAnulada = txtResp.contains("foi anulada")
+            val txtVirar = if (!invocacaoAnulada && !temDrenarHabilidadesAtivo()) acionarEfeitoVirar(monstro, donoEhJogador = paraJogador) else ""
+            val txtSlifer = if (campo.contains(monstro)) verificarEfeitoSliferOponenteNaInvocacao(monstro, paraJogador) else ""
+            val txtTrap = if (campo.contains(monstro)) verificarBuracoArmadilhaNaInvocacao(monstro, paraJogador) else ""
+            verificarFimDeDuelo()
             return ResultadoAcaoYugioh(
                 sucesso = true,
-                mensagem = "Invocação-Virar! ${monstro.cartaBase.nome} foi virado face para cima em Posição de Ataque (${monstro.atkAtual} ATK)!$txtTrap",
-                somNegativo = txtTrap.isNotBlank()
+                mensagem = "Invocação-Virar! ${monstro.cartaBase.nome} foi virado face para cima em Posição de Ataque (${monstro.atkAtual} ATK)!$txtResp$txtVirar$txtSlifer$txtTrap",
+                somPositivo = txtVirar.isNotBlank() && txtTrap.isBlank() && txtResp.isBlank(),
+                somNegativo = txtTrap.isNotBlank() || txtResp.isNotBlank() || txtSlifer.contains("destruído")
             )
         } else {
             monstro.emAtaque = !monstro.emAtaque
@@ -1260,15 +1860,17 @@ class PartidaYugiohLuna(
      */
     fun aplicarRenascimentoDoMonstro(paraJogador: Boolean, emAtaque: Boolean = true): MonstroEmCampoYugioh? {
         val campo = if (paraJogador) monstrosJogador else monstrosOponente
-        if (campo.size >= MAX_ZONAS_MONSTRO) return null
+        if (campo.size >= limiteZonasMonstro(paraJogador)) return null
 
-        val elegiveisJog = cemiterioJogador.filter { podeSerRevividoPorRenascimento(it, doCemiterioDoJogador = true) }
-        val elegiveisOp = cemiterioOponente.filter { podeSerRevividoPorRenascimento(it, doCemiterioDoJogador = false) }
+        val elegiveisJog = cemiterioJogador.filter { podeSerRevividoPorRenascimento(it, doCemiterioDoJogador = true) }.map { it to true }
+        val elegiveisOp = cemiterioOponente.filter { podeSerRevividoPorRenascimento(it, doCemiterioDoJogador = false) }.map { it to false }
         val todos = elegiveisJog + elegiveisOp
         if (todos.isEmpty()) return null
 
-        val melhor = todos.maxBy { it.atk }
-        if (!cemiterioJogador.remove(melhor)) {
+        val (melhor, donoOriginalEhJog) = todos.maxBy { it.first.atk }
+        if (donoOriginalEhJog) {
+            cemiterioJogador.remove(melhor)
+        } else {
             cemiterioOponente.remove(melhor)
         }
 
@@ -1281,7 +1883,8 @@ class PartidaYugiohLuna(
             invocadoNesteTurno = true,
             mudouPosicaoNesteTurno = true,
             invocadoEspecialmente = true,
-            destruirNaEndPhase = melhor.ehDeusEgipcio
+            destruirNaEndPhase = melhor.ehDeusEgipcio,
+            donoOriginalEhJogador = if (donoOriginalEhJog != paraJogador) donoOriginalEhJog else null
         )
         campo.add(revivido)
         recalcularEfeitosContinuos()
@@ -1290,14 +1893,14 @@ class PartidaYugiohLuna(
 
     internal fun podeSerRevividoPorRenascimento(carta: CartaYugioh, doCemiterioDoJogador: Boolean): Boolean {
         if (carta.tipo != TipoCartaYugioh.MONSTRO) return false
-        if (carta.codigoEfeito == "DRAGAO_RA") return false // "Cannot be Special Summoned"
+        if (carta.codigoEfeito == "DRAGAO_RA" || carta.ehEspirito) return false // "Cannot be Special Summoned"
         if (carta.codigoEfeito in setOf("PALADINO_NEGRO", "TROVAO_GIGANTE", "CYBER_END_DRAGON", "BUSTER_DESTRUIDOR_DRAGOES", "CAVALEIRO_MESTRE_DRAGOES")) return false // "Must be Fusion Summoned"
         if (carta.codigoEfeito in setOf("LAVA_GOLEM", "NECROFEAR", "IRMAS_HARPIA") || carta.ehToon || carta.ehRitual) {
             // Regra oficial: "Must first be Special Summoned..." — só pode reviver se já foi invocado corretamente antes
             val invocadosEsp = if (doCemiterioDoJogador) idsInvocadosEspecialCorretamenteJogador else idsInvocadosEspecialCorretamenteOponente
             if (carta.id !in invocadosEsp) return false
         }
-        if (carta.ehFusao) {
+        if (carta.pertenceAoDeckAdicional) {
             val invocados = if (doCemiterioDoJogador) idsExtraDeckInvocadosCorretamenteJogador else idsExtraDeckInvocadosCorretamenteOponente
             if (carta.id !in invocados) return false
         }
@@ -1323,10 +1926,11 @@ class PartidaYugiohLuna(
         }
         val monstrosAlvo = if (doJogador) monstrosOponente else monstrosJogador
         val revelados = mutableListOf<String>()
-        monstrosAlvo.forEach {
+        monstrosAlvo.toList().forEach {
             if (it.oculto) {
                 it.oculto = false
-                revelados.add(it.cartaBase.nome)
+                val txtVirar = if (!temDrenarHabilidadesAtivo()) acionarEfeitoVirar(it, donoEhJogador = !doJogador) else ""
+                revelados.add(if (txtVirar.isNotBlank()) "${it.cartaBase.nome} ($txtVirar)" else it.cartaBase.nome)
             }
         }
         recalcularEfeitosContinuos()
@@ -1351,10 +1955,49 @@ class PartidaYugiohLuna(
 
         // 2. Monstros que devem deixar o campo na End Phase (Limiter Removal / Deuses Egípcios Invocados Especialmente)
         val campoAtivo = if (vezDoJogador) monstrosJogador else monstrosOponente
+        val maoDonoAtivo = if (vezDoJogador) maoJogador else maoOponente
         val aDestruir = campoAtivo.filter { it.destruirNaEndPhase }.toList()
         if (aDestruir.isNotEmpty()) {
             aDestruir.forEach { destruirMonstro(it, doJogador = vezDoJogador) }
             eventos.add("Fase Final: ${aDestruir.joinToString(", ") { it.cartaBase.nome }} foi enviado ao cemitério.")
+        }
+
+        // 2b. Monstros Espírito (Spirit) retornam à mão do dono na Fase Final
+        val espiritos = campoAtivo.filter { !it.oculto && it.cartaBase.ehEspirito }.toList()
+        if (espiritos.isNotEmpty()) {
+            espiritos.forEach { esp ->
+                campoAtivo.remove(esp)
+                limparEquipamentoNecrofearVinculado(esp)
+                maoDonoAtivo.add(esp.cartaBase)
+            }
+            eventos.add("Fase Final (Espírito): ${espiritos.joinToString(", ") { it.cartaBase.nome }} retornou à mão.")
+        }
+
+        // 2c. Dragão da Chama Solar (Solar Flare Dragon): 500 de dano ao oponente na Fase Final do controlador
+        val solarCount = campoAtivo.count { !it.oculto && it.cartaBase.codigoEfeito == "SOLAR_FLARE" }
+        if (solarCount > 0) {
+            val danoSolar = solarCount * 500
+            aplicarDanoLp(paraJogador = !vezDoJogador, dano = danoSolar)
+            eventos.add("Fase Final: Dragão da Chama Solar causou $danoSolar de dano direto!")
+        }
+
+        // 2d. Retorno de monstros tomados temporariamente por Troca de Coração
+        val temporarios = campoAtivo.filter { it.retornoAoDonoNaEndPhase }.toList()
+        if (temporarios.isNotEmpty()) {
+            val campoRival = if (vezDoJogador) monstrosOponente else monstrosJogador
+            val cemRival = if (vezDoJogador) cemiterioOponente else cemiterioJogador
+            temporarios.forEach { m ->
+                campoAtivo.remove(m)
+                m.retornoAoDonoNaEndPhase = false
+                m.donoOriginalEhJogador = null
+                if (campoRival.size < limiteZonasMonstro(!vezDoJogador)) {
+                    campoRival.add(m)
+                } else {
+                    descartarMateriasXyzParaCemiterio(m, donoEhJogador = !vezDoJogador)
+                    cemRival.add(m.cartaBase)
+                }
+            }
+            eventos.add("Fase Final: ${temporarios.joinToString(", ") { it.cartaBase.nome }} retornou ao controle do dono original.")
         }
 
         // 3. Decrementa Espadas da Luz Reveladora do oponente (conta os turnos do jogador que estava bloqueado)
@@ -1472,7 +2115,7 @@ class PartidaYugiohLuna(
             val nomeDono = if (donoEhJog) nomeJogador else nomeOponente
 
             val necroNoCem = cemDono.firstOrNull { it.codigoEfeito == "NECROFEAR" } ?: continue
-            if (zonasDono.size >= MAX_ZONAS_MAGIA_ARMADILHA || campoDono.size >= MAX_ZONAS_MONSTRO) continue
+            if (zonasDono.size >= MAX_ZONAS_MAGIA_ARMADILHA || campoDono.size >= limiteZonasMonstro(donoEhJog)) continue
             val alvos = campoRival.filter { !it.oculto && podeSerAlvoDeEfeito(it) }
             if (alvos.isEmpty()) continue
 
@@ -1532,6 +2175,7 @@ class PartidaYugiohLuna(
         invocacoesNormaisUsadasNoTurno = 0
         limiteInvocacoesNormaisNoTurno = 1
         usouLavaGolemNoTurno = false
+        usouInvocacaoPenduloNoTurno = false
         sanganUsadoNesteTurnoJogador = false
         sanganUsadoNesteTurnoOponente = false
 
@@ -1568,10 +2212,11 @@ class PartidaYugiohLuna(
             for (m in pendentes) {
                 m.usouEfeitoNesteTurno = false
                 m.invocadoNesteTurno = false
-                if (campoDono.size < MAX_ZONAS_MONSTRO) {
+                if (campoDono.size < limiteZonasMonstro(doJogador)) {
                     campoDono.add(m)
                     eventos.add("Fase de Espera: ${m.cartaBase.nome} retornou do banimento para o campo de $nomeDono (${m.atkAtual} ATK)!")
                 } else {
+                    descartarMateriasXyzParaCemiterio(m, donoEhJogador = doJogador)
                     cemDono.add(m.cartaBase)
                     eventos.add("Fase de Espera: não havia zona livre para ${m.cartaBase.nome} retornar, então foi enviado ao Cemitério.")
                 }
@@ -1580,7 +2225,11 @@ class PartidaYugiohLuna(
         retornarBanidosTemporarios(doJogador = true)
         retornarBanidosTemporarios(doJogador = false)
 
-        // 3. Fase de Espera (Standby Phase): Lava Golem (1000 de dano)
+        // 3. Fase de Espera (Standby Phase): Lava Golem (1000 de dano) e Espadachim Silencioso (+500 ATK)
+        campoAtivo.filter { !it.oculto && it.cartaBase.codigoEfeito == "SILENT_SWORDSMAN" }.forEach { esp ->
+            esp.modificadorPermanenteAtk += 500
+            eventos.add("Fase de Espera: Espadachim Silencioso ganhou +500 ATK!")
+        }
         val golemsAtivos = campoAtivo.count { !it.oculto && it.cartaBase.codigoEfeito == "LAVA_GOLEM" }
         if (golemsAtivos > 0) {
             val danoGolem = golemsAtivos * 1000

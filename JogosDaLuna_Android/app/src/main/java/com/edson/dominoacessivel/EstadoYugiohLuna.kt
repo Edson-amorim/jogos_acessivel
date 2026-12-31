@@ -35,10 +35,23 @@ class EstadoYugiohLuna {
     var estadoCarreira by mutableStateOf<EstadoCarreiraYugioh?>(null)
     var chaveCarreira by mutableStateOf<ChaveTorneioCarreira?>(null)
     var filtroLojaTipo by mutableStateOf<TipoCartaYugioh?>(null)
+    var filtroMontadorAtual by mutableStateOf(FiltroBaralhoYugioh.TODAS)
+    var mostrarSubtiposMontador by mutableStateOf(false)
+    var filtroDeckCarreira by mutableStateOf(FiltroBaralhoYugioh.TODAS)
+    var mostrarSubtiposDeckCarreira by mutableStateOf(false)
+    var filtroLojaDetalhado by mutableStateOf(FiltroBaralhoYugioh.TODAS)
+    var mostrarSubtiposLoja by mutableStateOf(false)
+    var usandoBaralhoProprio by mutableStateOf(false)
+    var editandoBaralhoProprio by mutableStateOf(false)
+    private var nomeBaralhoProprioCarregado: String? = null
+    val construtorBaralhoProprio = ConstrutorBaralhoYugioh.criarVazio("Meu Baralho Próprio")
     var versao by mutableIntStateOf(0)
 
     val idsCartasDeckPersonalizado = mutableStateListOf<Int>().apply {
         addAll(CatalogoYugiohLuna.decksPredefinidos[0].idsCartasPadrao)
+    }
+    val idsCartasExtraDeckPersonalizado = mutableStateListOf<Int>().apply {
+        addAll(CatalogoYugiohLuna.gerarExtraDeckParaDeck(CatalogoYugiohLuna.decksPredefinidos[0].idsCartasPadrao))
     }
 
     var partidaAtual by mutableStateOf<PartidaYugiohLuna?>(null)
@@ -69,21 +82,23 @@ class EstadoYugiohLuna {
         val deckOpInfo = decks.firstOrNull { it.id == idDeckRemoto } ?: decks[0]
 
         val cartasJog = idsCartasDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
+        val extraJog = idsCartasExtraDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
         val cartasOp = deckOpInfo.idsCartasPadrao.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
 
         val nova = PartidaYugiohLuna(
             nomeJogador = nomeJogador,
             nomeOponente = nomeOponenteRemoto,
-            nomeDeckJogador = deckJogInfo.nomeDeck,
+            nomeDeckJogador = obterNomeDeckAtualJogador(nomeJogador),
             nomeDeckOponente = deckOpInfo.nomeDeck,
             cartasIniciaisJogador = cartasJog,
-            cartasIniciaisOponente = cartasOp
+            cartasIniciaisOponente = cartasOp,
+            cartasExtraDeckJogador = extraJog
         )
         partidaAtual = nova
         subTela = SubTelaYugioh.ARENA_DUELO
         versao++
 
-        val msg = "📡 Duelo Bluetooth Conectado! $nomeJogador contra $nomeOponenteRemoto! " +
+        val msg = "Duelo Bluetooth Conectado! $nomeJogador contra $nomeOponenteRemoto! " +
             "Turno 1: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
         ultimaNarracao = msg
         audioVoz.tocarConfirmar()
@@ -204,11 +219,93 @@ class EstadoYugiohLuna {
         }
     }
 
+    fun garantirBaralhoProprioCarregado(nomeJogador: String) {
+        if (nomeBaralhoProprioCarregado == nomeJogador) return
+        nomeBaralhoProprioCarregado = nomeJogador
+        val salvo = bancoDados?.carregarBaralhoProprioYugioh(nomeJogador)
+        if (salvo != null) {
+            construtorBaralhoProprio.cartasDeckPrincipal.clear()
+            construtorBaralhoProprio.cartasDeckPrincipal.addAll(salvo.first)
+            construtorBaralhoProprio.cartasDeckAdicional.clear()
+            construtorBaralhoProprio.cartasDeckAdicional.addAll(salvo.second)
+        }
+    }
+
+    fun obterNomeDeckAtualJogador(nomeJogador: String): String {
+        return if (usandoBaralhoProprio) {
+            "Meu Baralho Próprio de $nomeJogador"
+        } else {
+            CatalogoYugiohLuna.decksPredefinidos[indiceDeckJogador].nomeDeck
+        }
+    }
+
+    fun selecionarBaralhoProprio(nomeJogador: String, audioVoz: GerenciadorAudioVoz) {
+        garantirBaralhoProprioCarregado(nomeJogador)
+        if (!construtorBaralhoProprio.estaProntoParaDuelar()) {
+            abrirMontadorBaralhoProprio(nomeJogador, audioVoz, iniciarDoZero = false)
+            return
+        }
+        usandoBaralhoProprio = true
+        idsCartasDeckPersonalizado.clear()
+        idsCartasDeckPersonalizado.addAll(construtorBaralhoProprio.cartasDeckPrincipal)
+        idsCartasExtraDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.addAll(construtorBaralhoProprio.cartasDeckAdicional)
+        val msg = "Selecionado ${construtorBaralhoProprio.resumirComposicao()}"
+        ultimaNarracao = msg
+        audioVoz.tocarConfirmar()
+        audioVoz.falar(msg, interromper = true)
+        versao++
+    }
+
+    fun abrirMontadorBaralhoProprio(
+        nomeJogador: String,
+        audioVoz: GerenciadorAudioVoz,
+        iniciarDoZero: Boolean = false
+    ) {
+        garantirBaralhoProprioCarregado(nomeJogador)
+        editandoBaralhoProprio = true
+        idsCartasDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.clear()
+        if (!iniciarDoZero && construtorBaralhoProprio.cartasDeckPrincipal.isNotEmpty()) {
+            idsCartasDeckPersonalizado.addAll(construtorBaralhoProprio.cartasDeckPrincipal)
+            idsCartasExtraDeckPersonalizado.addAll(construtorBaralhoProprio.cartasDeckAdicional)
+        }
+        filtroMontadorAtual = FiltroBaralhoYugioh.TODAS
+        mostrarSubtiposMontador = false
+        subTela = SubTelaYugioh.PERSONALIZAR_CARTAS
+        val totalCatalogo = CatalogoYugiohLuna.todasAsCartas.size
+        val msg = if (idsCartasDeckPersonalizado.isEmpty()) {
+            "Montador de Baralho Próprio aberto do zero! São $totalCatalogo cartas de todos os tipos oficiais do Yu-Gi-Oh! disponíveis. Use os filtros por tipo de carta e adicione entre ${PartidaYugiohLuna.MIN_CARTAS_DECK} e ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas no Deck Principal e até ${PartidaYugiohLuna.MAX_CARTAS_EXTRA_DECK} no Deck Adicional."
+        } else {
+            "Montador de Baralho Próprio aberto! Seu baralho atual tem ${idsCartasDeckPersonalizado.size} cartas no Deck Principal e ${idsCartasExtraDeckPersonalizado.size} no Deck Adicional. Use os filtros por tipo para acrescentar ou ajustar cartas entre as $totalCatalogo disponíveis."
+        }
+        ultimaNarracao = msg
+        audioVoz.tocarConfirmar()
+        audioVoz.falar(msg, interromper = true)
+        versao++
+    }
+
+    fun abrirPersonalizadorDeckAtual(audioVoz: GerenciadorAudioVoz) {
+        editandoBaralhoProprio = false
+        filtroMontadorAtual = FiltroBaralhoYugioh.TODAS
+        mostrarSubtiposMontador = false
+        subTela = SubTelaYugioh.PERSONALIZAR_CARTAS
+        val totalCatalogo = CatalogoYugiohLuna.todasAsCartas.size
+        val msg = "Personalizador de Baralho aberto com ${idsCartasDeckPersonalizado.size} cartas no Deck Principal e ${idsCartasExtraDeckPersonalizado.size} no Deck Adicional. Use os filtros por tipo de carta entre todas as $totalCatalogo cartas disponíveis."
+        ultimaNarracao = msg
+        audioVoz.tocarConfirmar()
+        audioVoz.falar(msg, interromper = true)
+        versao++
+    }
+
     fun selecionarDeckBase(indice: Int, audioVoz: GerenciadorAudioVoz, nomeJogador: String) {
         val decks = CatalogoYugiohLuna.decksPredefinidos
+        usandoBaralhoProprio = false
         indiceDeckJogador = indice.coerceIn(0, decks.lastIndex)
         idsCartasDeckPersonalizado.clear()
         idsCartasDeckPersonalizado.addAll(decks[indiceDeckJogador].idsCartasPadrao)
+        idsCartasExtraDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.addAll(CatalogoYugiohLuna.gerarExtraDeckParaDeck(decks[indiceDeckJogador].idsCartasPadrao))
         val deck = decks[indiceDeckJogador]
         val msg = "Deck selecionado para $nomeJogador: ${deck.nomeDeck}. ${deck.descricao} Total de ${idsCartasDeckPersonalizado.size} cartas."
         ultimaNarracao = msg
@@ -229,67 +326,90 @@ class EstadoYugiohLuna {
     }
 
     fun contarCopiasNoDeck(idCarta: Int): Int {
-        return idsCartasDeckPersonalizado.count { it == idCarta }
+        return idsCartasDeckPersonalizado.count { it == idCarta } + idsCartasExtraDeckPersonalizado.count { it == idCarta }
     }
 
     fun adicionarCartaAoDeck(carta: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
-        if (carta.ehFusao || carta.limiteCopiasNoDeck == 0) {
+        val temp = ConstrutorBaralhoYugioh.criarComBase("Atual", idsCartasDeckPersonalizado, idsCartasExtraDeckPersonalizado)
+        val res = temp.adicionarCarta(carta.id)
+        if (!res.sucesso) {
             audioVoz.tocarErro()
-            val msg = "Regra oficial: ${carta.nome} é um Monstro de Fusão e pertence automaticamente ao Deck Adicional, nunca ao Deck Principal."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
             return
         }
-        val copias = contarCopiasNoDeck(carta.id)
-        val limite = carta.limiteCopiasNoDeck
-        if (copias >= limite) {
-            audioVoz.tocarErro()
-            val msg = if (limite == 1) {
-                "Regra oficial: ${carta.nome} é uma carta Limitada a no máximo 1 cópia por Deck."
-            } else {
-                "Regra oficial: limite máximo de $limite cópias de ${carta.nome} atingido."
-            }
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            return
-        }
-        if (idsCartasDeckPersonalizado.size >= PartidaYugiohLuna.MAX_CARTAS_DECK) {
-            audioVoz.tocarErro()
-            val msg = "Regra oficial: seu Deck Principal já atingiu o limite máximo de ${PartidaYugiohLuna.MAX_CARTAS_DECK} cartas. Remova uma carta antes."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            return
-        }
-        idsCartasDeckPersonalizado.add(carta.id)
+        idsCartasDeckPersonalizado.clear()
+        idsCartasDeckPersonalizado.addAll(temp.cartasDeckPrincipal)
+        idsCartasExtraDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.addAll(temp.cartasDeckAdicional)
         audioVoz.tocarConfirmar()
-        val msg = "Adicionada 1 cópia de ${carta.nome}. Agora você tem ${copias + 1} de $limite cópia(s) permitida(s) (${idsCartasDeckPersonalizado.size} cartas no Deck Principal)."
-        ultimaNarracao = msg
-        audioVoz.falar(msg, interromper = true)
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
         versao++
     }
 
     fun removerCartaDoDeck(carta: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
-        val copias = contarCopiasNoDeck(carta.id)
-        if (copias <= 0) {
+        val temp = ConstrutorBaralhoYugioh.criarComBase("Atual", idsCartasDeckPersonalizado, idsCartasExtraDeckPersonalizado)
+        val res = temp.removerCarta(carta.id)
+        if (!res.sucesso) {
             audioVoz.tocarErro()
-            val msg = "Você não tem cópias de ${carta.nome} no Deck."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
             return
         }
-        if (idsCartasDeckPersonalizado.size <= PartidaYugiohLuna.MIN_CARTAS_DECK) {
-            audioVoz.tocarErro()
-            val msg = "Regra oficial Speed Duel: o Deck Principal precisa ter no mínimo ${PartidaYugiohLuna.MIN_CARTAS_DECK} cartas para iniciar o duelo."
-            ultimaNarracao = msg
-            audioVoz.falar(msg, interromper = true)
-            return
-        }
-        idsCartasDeckPersonalizado.remove(carta.id)
+        idsCartasDeckPersonalizado.clear()
+        idsCartasDeckPersonalizado.addAll(temp.cartasDeckPrincipal)
+        idsCartasExtraDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.addAll(temp.cartasDeckAdicional)
         audioVoz.tocarNavegar()
-        val msg = "Removida 1 cópia de ${carta.nome}. Restam ${copias - 1} cópia(s) no Deck (${idsCartasDeckPersonalizado.size} cartas no total)."
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        versao++
+    }
+
+    fun limparBaralhoNoMontador(audioVoz: GerenciadorAudioVoz) {
+        idsCartasDeckPersonalizado.clear()
+        idsCartasExtraDeckPersonalizado.clear()
+        val msg = "Baralho esvaziado para você montar do zero! Adicione pelo menos ${PartidaYugiohLuna.MIN_CARTAS_DECK} cartas no Deck Principal (até ${PartidaYugiohLuna.MAX_CARTAS_DECK}) e até ${PartidaYugiohLuna.MAX_CARTAS_EXTRA_DECK} cartas no Deck Adicional."
         ultimaNarracao = msg
+        audioVoz.tocarNavegar()
         audioVoz.falar(msg, interromper = true)
         versao++
+    }
+
+    fun concluirMontadorBaralho(nomeJogador: String, audioVoz: GerenciadorAudioVoz): Boolean {
+        if (idsCartasDeckPersonalizado.size < PartidaYugiohLuna.MIN_CARTAS_DECK) {
+            val faltam = PartidaYugiohLuna.MIN_CARTAS_DECK - idsCartasDeckPersonalizado.size
+            val msg = "Seu Deck Principal tem ${idsCartasDeckPersonalizado.size} cartas. Adicione mais $faltam carta(s) para atingir o mínimo de ${PartidaYugiohLuna.MIN_CARTAS_DECK} cartas antes de salvar e duelar."
+            audioVoz.tocarErro()
+            ultimaNarracao = msg
+            audioVoz.falar(msg, interromper = true)
+            return false
+        }
+        construtorBaralhoProprio.cartasDeckPrincipal.clear()
+        construtorBaralhoProprio.cartasDeckPrincipal.addAll(idsCartasDeckPersonalizado)
+        construtorBaralhoProprio.cartasDeckAdicional.clear()
+        construtorBaralhoProprio.cartasDeckAdicional.addAll(idsCartasExtraDeckPersonalizado)
+        bancoDados?.salvarBaralhoProprioYugioh(nomeJogador, idsCartasDeckPersonalizado.toList(), idsCartasExtraDeckPersonalizado.toList())
+        if (editandoBaralhoProprio) {
+            usandoBaralhoProprio = true
+        }
+        subTela = SubTelaYugioh.ESCOLHA_DECK
+        val msg = "Baralho salvo com sucesso! ${construtorBaralhoProprio.resumirComposicao()} Pronto para iniciar o duelo!"
+        ultimaNarracao = msg
+        audioVoz.tocarAcerto()
+        audioVoz.falar(msg, interromper = true)
+        versao++
+        return true
+    }
+
+    fun resumirComposicaoMontador(): String {
+        val temp = ConstrutorBaralhoYugioh.criarComBase(
+            if (editandoBaralhoProprio) "Meu Baralho Próprio" else "Baralho em Edição",
+            idsCartasDeckPersonalizado,
+            idsCartasExtraDeckPersonalizado
+        )
+        return temp.resumirComposicao()
     }
 
     fun iniciarDuelo(nomeJogador: String, audioVoz: GerenciadorAudioVoz) {
@@ -300,6 +420,7 @@ class EstadoYugiohLuna {
         val deckOpInfo = decks[indiceDeckOponente]
 
         val cartasJog = idsCartasDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
+        val extraJog = idsCartasExtraDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
         val ehLuna = deckOpInfo.personagem.contains("Luna", ignoreCase = true)
         val cartasOp = if (ehLuna) {
             val aprendidas = bancoDados?.obterCartasFavoritasJogador(limite = 6) ?: emptyList()
@@ -308,13 +429,15 @@ class EstadoYugiohLuna {
             deckOpInfo.idsCartasPadrao.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
         }
 
+        val nomeDeckJog = obterNomeDeckAtualJogador(nomeJogador)
         val nova = PartidaYugiohLuna(
             nomeJogador = nomeJogador,
             nomeOponente = deckOpInfo.personagem,
-            nomeDeckJogador = deckJogInfo.nomeDeck,
+            nomeDeckJogador = nomeDeckJog,
             nomeDeckOponente = deckOpInfo.nomeDeck,
             cartasIniciaisJogador = cartasJog,
-            cartasIniciaisOponente = cartasOp
+            cartasIniciaisOponente = cartasOp,
+            cartasExtraDeckJogador = extraJog
         )
         partidaAtual = nova
         subTela = SubTelaYugioh.ARENA_DUELO
@@ -366,15 +489,17 @@ class EstadoYugiohLuna {
 
         val deckJogInfo = todosDecks[indiceDeckJogador]
         val cartasJog = idsCartasDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
+        val extraJog = idsCartasExtraDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
         val cartasOp = opQuartas.idsCartasPadrao.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
 
         val nova = PartidaYugiohLuna(
             nomeJogador = nomeJogador,
             nomeOponente = opQuartas.personagem,
-            nomeDeckJogador = deckJogInfo.nomeDeck,
+            nomeDeckJogador = obterNomeDeckAtualJogador(nomeJogador),
             nomeDeckOponente = opQuartas.nomeDeck,
             cartasIniciaisJogador = cartasJog,
-            cartasIniciaisOponente = cartasOp
+            cartasIniciaisOponente = cartasOp,
+            cartasExtraDeckJogador = extraJog
         )
         partidaAtual = nova
         subTela = SubTelaYugioh.ARENA_DUELO
@@ -385,7 +510,7 @@ class EstadoYugiohLuna {
             return
         }
 
-        val msg = "🏆 Bem-vindo ao Grande Torneio da Luna! São 3 fases eliminatórias: Quartas de Final, Semifinal e a Grande Final contra Luna, a Campeã Invicta! " +
+        val msg = "Bem-vindo ao Grande Torneio da Luna! São 3 fases eliminatórias: Quartas de Final, Semifinal e a Grande Final contra Luna, a Campeã Invicta! " +
             "Fase 1: Quartas de Final! Seu primeiro oponente sorteado é ${opQuartas.personagem} usando ${opQuartas.nomeDeck}! " +
             "Ambos começam com 4000 Pontos de Vida. Turno 1: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
         ultimaNarracao = msg
@@ -398,6 +523,7 @@ class EstadoYugiohLuna {
         val todosDecks = CatalogoYugiohLuna.decksPredefinidos
         val deckJogInfo = todosDecks[indiceDeckJogador]
         val cartasJog = idsCartasDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
+        val extraJog = idsCartasExtraDeckPersonalizado.map { CatalogoYugiohLuna.buscarCartaPorId(it) }
 
         if (dadosTorneio.faseAtual == 1) {
             dadosTorneio.faseAtual = 2
@@ -407,10 +533,11 @@ class EstadoYugiohLuna {
             val nova = PartidaYugiohLuna(
                 nomeJogador = nomeJogador,
                 nomeOponente = opSemis.personagem,
-                nomeDeckJogador = deckJogInfo.nomeDeck,
+                nomeDeckJogador = obterNomeDeckAtualJogador(nomeJogador),
                 nomeDeckOponente = opSemis.nomeDeck,
                 cartasIniciaisJogador = cartasJog,
-                cartasIniciaisOponente = cartasOp
+                cartasIniciaisOponente = cartasOp,
+                cartasExtraDeckJogador = extraJog
             )
             partidaAtual = nova
             subTela = SubTelaYugioh.ARENA_DUELO
@@ -421,7 +548,7 @@ class EstadoYugiohLuna {
                 return
             }
 
-            val msg = "⚔️ SEMIFINAL DO TORNEIO DA LUNA! Duelista $nomeJogador contra ${opSemis.personagem} (${opSemis.nomeDeck})! " +
+            val msg = "SEMIFINAL DO TORNEIO DA LUNA! Duelista $nomeJogador contra ${opSemis.personagem} (${opSemis.nomeDeck})! " +
                 "Quem vencer avança para a Grande Final contra a Luna! Turno 1: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
             ultimaNarracao = msg
             audioVoz.tocarConfirmar()
@@ -434,10 +561,11 @@ class EstadoYugiohLuna {
             val nova = PartidaYugiohLuna(
                 nomeJogador = nomeJogador,
                 nomeOponente = "Luna (A Grande Finalista)",
-                nomeDeckJogador = deckJogInfo.nomeDeck,
+                nomeDeckJogador = obterNomeDeckAtualJogador(nomeJogador),
                 nomeDeckOponente = nomeDeckLuna,
                 cartasIniciaisJogador = cartasJog,
-                cartasIniciaisOponente = cartasLuna
+                cartasIniciaisOponente = cartasLuna,
+                cartasExtraDeckJogador = extraJog
             )
             partidaAtual = nova
             subTela = SubTelaYugioh.ARENA_DUELO
@@ -448,7 +576,7 @@ class EstadoYugiohLuna {
                 return
             }
 
-            val msg = "👑 GRANDE FINAL DO TORNEIO DA LUNA! Duelista $nomeJogador contra a Pequena LUNA! " +
+            val msg = "GRANDE FINAL DO TORNEIO DA LUNA! Duelista $nomeJogador contra a Pequena LUNA! " +
                 "A Luna é uma adorável criança prodígio de 8 anos, cheia de imaginação, que montou seu $nomeDeckLuna de forma divertida e aleatória para esta Final! " +
                 "O troféu dourado do torneio está em jogo! Turno 1: Sua vez, $nomeJogador! " + obterTextoMaoAtualizada(nova)
             ultimaNarracao = msg
@@ -791,7 +919,7 @@ class EstadoYugiohLuna {
         carta: CartaYugioh,
         audioVoz: GerenciadorAudioVoz
     ) {
-        val alvoParaMagia = if (carta.codigoEfeito in setOf("MAGIA_MST", "MAGIA_REMOVER_ARMADILHA", "MAGIA_DESFAZER_MAGIA")) {
+        val alvoParaMagia = if (carta.codigoEfeito in setOf("MAGIA_MST", "MAGIA_REMOVER_ARMADILHA", "MAGIA_DESFAZER_MAGIA", "MAGIA_CICLONE_COSMICO")) {
             p.indiceAlvoBackrowSelecionado
         } else {
             p.indiceAlvoAtaqueSelecionado
@@ -977,7 +1105,7 @@ class EstadoYugiohLuna {
 
     fun alternarAtacanteJogador(audioVoz: GerenciadorAudioVoz) {
         val p = partidaAtual ?: return
-        val elegiveis = p.monstrosJogador.filter { it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
+        val elegiveis = p.monstrosJogador.filter { !it.ehMensagemEspiritualMonstro && it.emAtaque && !it.jaAtacouNesteTurno && !it.bloqueadoAtacarNesteTurno }
         if (elegiveis.size <= 1) return
         p.indiceAtacanteSelecionado = (p.indiceAtacanteSelecionado + 1) % elegiveis.size
         val escolhido = elegiveis[p.indiceAtacanteSelecionado]
@@ -990,9 +1118,10 @@ class EstadoYugiohLuna {
 
     fun alternarAlvoAtaqueOponente(audioVoz: GerenciadorAudioVoz) {
         val p = partidaAtual ?: return
-        if (p.monstrosOponente.size <= 1) return
-        p.indiceAlvoAtaqueSelecionado = (p.indiceAlvoAtaqueSelecionado + 1) % p.monstrosOponente.size
-        val alvo = p.monstrosOponente[p.indiceAlvoAtaqueSelecionado]
+        val atacaveis = p.monstrosOponente.filter { !it.ehMensagemEspiritualMonstro }
+        if (atacaveis.size <= 1) return
+        p.indiceAlvoAtaqueSelecionado = (p.indiceAlvoAtaqueSelecionado + 1) % atacaveis.size
+        val alvo = atacaveis[p.indiceAlvoAtaqueSelecionado]
         val msg = "Alvo de ataque selecionado: Monstro ${p.indiceAlvoAtaqueSelecionado + 1} de ${p.nomeOponente}, ${alvo.falarStatus(visivelParaJogador = false)}."
         ultimaNarracao = msg
         audioVoz.tocarNavegar()
@@ -1127,6 +1256,135 @@ class EstadoYugiohLuna {
         audioVoz.tocarAplausos()
         ultimaNarracao = res.mensagem
         audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun executarSincroJogador(cartaSincro: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.executarInvocacaoSincro(paraJogador = true, cartaSincro = cartaSincro, emAtaque = true)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAplausos()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun executarXyzJogador(cartaXyz: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.executarInvocacaoXyz(paraJogador = true, cartaXyz = cartaXyz, emAtaque = true)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAplausos()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun usarEfeitoUniaoMechJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.usarEfeitoUniaoMech(paraJogador = true)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAcerto()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        versao++
+    }
+
+    fun usarEfeitoMagoCibersoJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.usarEfeitoMagoCiberso(paraJogador = true, indiceAlvo = p.indiceAlvoAtaqueSelecionado)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAcerto()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        versao++
+    }
+
+    fun usarEfeitoXyzJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.usarEfeitoXyzDesassociar(paraJogador = true, indiceAlvo = p.indiceAlvoAtaqueSelecionado)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAcerto()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun executarLinkJogador(cartaLink: CartaYugioh, audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.executarInvocacaoLink(paraJogador = true, cartaLink = cartaLink)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAplausos()
+        ultimaNarracao = res.mensagem
+        audioVoz.falar(res.mensagem, interromper = true)
+        checarVitoriaOuDerrota(p, audioVoz)
+        versao++
+    }
+
+    fun ativarEscalaPenduloJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        if (!p.vezDoJogador || p.dueloEncerrado || p.maoJogador.isEmpty()) return
+        val idx = p.indiceCartaMaoSelecionada.coerceIn(0, p.maoJogador.lastIndex)
+        val res = p.ativarEscalaPendulo(paraJogador = true, indiceMao = idx)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarConfirmar()
+        val msg = "${res.mensagem} " + obterTextoMaoAtualizada(p)
+        ultimaNarracao = msg
+        audioVoz.falar(msg, interromper = true)
+        versao++
+    }
+
+    fun executarInvocacaoPenduloJogador(audioVoz: GerenciadorAudioVoz) {
+        val p = partidaAtual ?: return
+        val res = p.executarInvocacaoPendulo(paraJogador = true)
+        if (!res.sucesso) {
+            audioVoz.tocarErro()
+            ultimaNarracao = res.mensagem
+            audioVoz.falar(res.mensagem, interromper = true)
+            return
+        }
+        audioVoz.tocarAplausos()
+        val msg = "${res.mensagem} " + obterTextoMaoAtualizada(p)
+        ultimaNarracao = msg
+        audioVoz.falar(msg, interromper = true)
         checarVitoriaOuDerrota(p, audioVoz)
         versao++
     }
@@ -1294,7 +1552,7 @@ class EstadoYugiohLuna {
                 } else {
                     audioVoz.tocarCampeao()
                     audioVoz.tocarAplausos()
-                    val msg = "🏆 É CAMPEÃO DO TORNEIO DA LUNA! PARABÉNS, DUELISTA ${p.nomeJogador}! Você venceu a Grande Final contra a doce Luna! $motivo Total no banco: $vitoriasYugioh vitórias e $torneiosVencidosYugioh torneios conquistados!"
+                    val msg = "É CAMPEÃO DO TORNEIO DA LUNA! PARABÉNS, DUELISTA ${p.nomeJogador}! Você venceu a Grande Final contra a doce Luna! $motivo Total no banco: $vitoriasYugioh vitórias e $torneiosVencidosYugioh torneios conquistados!"
                     ultimaNarracao = msg
                     audioVoz.falar(msg, interromper = true)
                     if (oponenteEhLuna) {
@@ -1424,6 +1682,7 @@ class EstadoYugiohLuna {
                     KeyEvent.KEYCODE_9 -> { selecionarDeckBase(8, audioVoz, nomeJogador); return true }
                     KeyEvent.KEYCODE_0 -> { selecionarDeckBase(9, audioVoz, nomeJogador); return true }
                     KeyEvent.KEYCODE_MINUS -> { selecionarDeckBase(10, audioVoz, nomeJogador); return true }
+                    KeyEvent.KEYCODE_EQUALS -> { abrirMontadorBaralhoProprio(nomeJogador, audioVoz, iniciarDoZero = false); return true }
                     KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER -> { iniciarDuelo(nomeJogador, audioVoz); return true }
                     KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> { aoVoltarMenuLuna(); return true }
                 }
